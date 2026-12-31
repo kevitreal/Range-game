@@ -13,8 +13,9 @@ def post(p,x,z,h=H):p.box(.15,h,.15,(x,h/2,z),col=BRZ,rough=.45,metal=.4,bev=.01
 def bay(p):
     p.box(3.,.05,2.95,(1.5,.022,4.42),col='#a07850',layer=DECK,bev=0,turn=True);p.box(3.,.045,2.4,(1.5,.018,7.08),col='#b9b2a6',layer=CONC,bev=0);p.box(3.,.052,.05,(1.5,.024,2.93),col=BRZ,rough=.5,metal=.4)
     post(p,0,3.0);post(p,0,8.2)
-    p.box(.16,.30,10.1,(0,H+.13,3.55),col=BRZ,rough=.45,metal=.4,bev=.012);p.box(.13,.012,9.6,(0,H-.025,3.45),col=CED,layer=TIMBER,bev=0)
-    p.box(3.,.26,.12,(1.5,H+.15,-1.44),col=BRZ,rough=.45,metal=.4);p.box(2.9,.022,.03,(1.5,H+.03,-1.49),col=WARM,emit=1,bev=0);p.box(3.,.20,.12,(1.5,H+.12,3.0),col=BRZ,rough=.45,metal=.4);p.box(3.,.20,.12,(1.5,H+.12,8.2),col=BRZ,rough=.45,metal=.4)
+    # the frame stops right above the ball, so every shot leaves under open sky
+    p.box(.16,.30,8.05,(0,H+.13,4.575),col=BRZ,rough=.45,metal=.4,bev=.012);p.box(.13,.012,7.7,(0,H-.025,4.5),col=CED,layer=TIMBER,bev=0)
+    p.box(3.,.26,.12,(1.5,H+.15,.62),col=BRZ,rough=.45,metal=.4);p.box(2.9,.022,.03,(1.5,H+.03,.57),col=WARM,emit=1,bev=0);p.box(3.,.20,.12,(1.5,H+.12,3.0),col=BRZ,rough=.45,metal=.4);p.box(3.,.20,.12,(1.5,H+.12,8.2),col=BRZ,rough=.45,metal=.4)
     # low glass and timber screen between lounges
     p.box(.09,.10,2.3,(0,.10,4.3),col=BRZ,rough=.5,metal=.3);p.box(.09,.06,2.3,(0,1.16,4.3),col=DKW,layer=TIMBER)
     for i in range(8):p.box(.035,.105,2.26,(0,.215+i*.118,4.3),col=CED,layer=TIMBER,bev=.005,uoff=(i*.13,i*.31))
@@ -24,16 +25,16 @@ def slats(p):  # open timber slats over the lounge, before the roof is bought
     p.box(3.,.03,.06,(1.5,H-.0,5.9),col=WARM,emit=.9,bev=0)
 @prop
 def roof(p):  # full roof, 3 m unit
-    p.box(3.,.05,10.9,(1.5,H+.33,3.45),(.02,0,0),col='#e6b792',layer=DECK,bev=0,turn=True);p.box(3.,.14,11.1,(1.5,H+.45,3.45),(.02,0,0),col='#3c4144',rough=.55,metal=.4,bev=0)
-    for i in range(6):p.box(.03,.05,11.1,(.25+i*.5,H+.54,3.45),(.02,0,0),col='#3c4144',rough=.55,metal=.4,bev=0,sub=0)
-    p.box(3.,.42,.10,(1.5,H+.48,-2.12),col=BRZ,rough=.4,metal=.4);p.box(3.,.03,.02,(1.5,H+.33,-2.18),col='#fff0d2',emit=1,bev=0);p.box(3.,.34,.10,(1.5,H+.34,9.0),col=BRZ,rough=.4,metal=.4)
+    p.box(3.,.05,8.35,(1.5,H+.33,4.725),(.02,0,0),col='#e6b792',layer=DECK,bev=0,turn=True);p.box(3.,.12,8.5,(1.5,H+.44,4.725),(.02,0,0),col='#3c4144',rough=.55,metal=.4,bev=0)
+    for i in range(6):p.box(.03,.05,8.5,(.25+i*.5,H+.52,4.725),(.02,0,0),col='#3c4144',rough=.55,metal=.4,bev=0,sub=0)
+    p.box(3.,.30,.08,(1.5,H+.44,.44),col=BRZ,rough=.4,metal=.4);p.box(3.,.03,.02,(1.5,H+.33,.39),col='#fff0d2',emit=1,bev=0);p.box(3.,.34,.10,(1.5,H+.34,9.0),col=BRZ,rough=.4,metal=.4)
     for z in(1.2,4.4,7.1):p.cyl(.085,.085,.03,(1.5,H+.30,z),col=BRZ,rough=.5,seg=14);p.cyl(.066,.066,.012,(1.5,H+.282,z),col='#fff0cf',emit=1,seg=14,ch=0)
     # radiant heater over the sofa
     p.box(1.5,.09,.17,(1.55,H+.06,3.6),(.35,0,0),col=BLK,rough=.4,metal=.5);p.box(1.36,.012,.10,(1.55,H+.015,3.585),(.35,0,0),col='#ff9b6a',emit=.8,bev=0)
     for x in(1.0,2.1):p.cyl(.008,.008,.24,(x,H+.2,3.6),col=BLK,seg=6)
 @prop
 def bayend(p):  # closes either end of the row
-    post(p,0,3.0);post(p,0,8.2);p.box(.16,.30,10.1,(0,H+.13,3.55),col=BRZ,rough=.45,metal=.4,bev=.012)
+    post(p,0,3.0);post(p,0,8.2);p.box(.16,.30,8.05,(0,H+.13,4.575),col=BRZ,rough=.45,metal=.4,bev=.012)
     p.box(.10,.95,2.9,(0,.48,4.45),col='#fff',layer=STONE);p.box(.16,.05,2.96,(0,.975,4.45),col='#b7ad9c',layer=CONC)
     for i in range(9):p.box(.05,.14,2.8,(0,1.12+i*.215,4.45),(0,0,.35),col=CED,layer=TIMBER,bev=.006,uoff=(i*.13,i*.31))
     p.box(.08,.06,2.9,(0,3.0,4.45),col=BRZ,rough=.5,metal=.3)
@@ -45,10 +46,11 @@ def wall(p):  # back wall of the walkway, 3 m unit
     p.box(2.9,.03,.05,(1.5,.94,8.30),col=WARM,emit=.9,bev=0);p.box(3.,.10,.24,(1.5,H-.02,8.38),col=BRZ,rough=.45,metal=.4)
 @prop
 def deck(p):  # upper floor, 3 m unit, floor at y=3.5
-    p.box(3.,.12,9.9,(1.5,3.42,3.95),col='#a8a196',layer=CONC,bev=0);p.box(3.,.04,9.8,(1.5,3.34,3.95),col='#e6b792',layer=DECK,bev=0,turn=True);p.box(3.,.34,.1,(1.5,3.34,-1.04),col=BRZ,rough=.5,metal=.3);p.box(3.,.022,.02,(1.5,3.20,-1.10),col='#fff0d2',emit=1,bev=0)
+    p.box(3.,.12,8.9,(1.5,3.42,4.45),col='#a8a196',layer=CONC,bev=0);p.box(3.,.04,8.8,(1.5,3.34,4.45),col='#e6b792',layer=DECK,bev=0,turn=True);p.box(3.,.32,.1,(1.5,3.35,-.03),col=BRZ,rough=.5,metal=.3);p.box(3.,.022,.02,(1.5,3.22,-.09),col='#fff0d2',emit=1,bev=0)
     for z in(1.2,4.4,7.1):p.cyl(.066,.066,.012,(1.5,3.31,z),col='#fff0cf',emit=1,seg=14,ch=0)
-    for x in(.0,1.5):p.box(.05,.05,1.4,(x,3.42,-1.70),(.12,0,0),col=BRZ,rough=.5,metal=.3)
-    p.sheet([(0,3.36,-2.38),(3,3.36,-2.38),(3,3.5,-1.05),(0,3.5,-1.05)],double=True,col='#1c1e1f',layer=MESH,rough=.6)
+    # short safety net, clear of the shots from the floor below
+    for x in(.0,1.5):p.box(.04,.04,.86,(x,3.40,-.47),(.06,0,0),col=BRZ,rough=.5,metal=.3)
+    p.sheet([(0,3.40,-.90),(3,3.40,-.90),(3,3.46,-.06),(0,3.46,-.06)],double=True,col='#1c1e1f',layer=MESH,rough=.6);p.box(3.,.03,.03,(1.5,3.40,-.90),col=BRZ,rough=.5,metal=.3)
 def sofa(p,c,c2,pil):  # faces -z, centred on x, back edge at z=.48
     W=2.05
     p.box(W-.10,.10,.86,(0,.11,.02),col=BLK,rough=.7);p.box(W,.17,.92,(0,.24,.02),col=c2,rough=1.,bev=.03)
@@ -151,11 +153,11 @@ def board(p):  # menu board 1.8 x .7, faces -z
 def academy(p):
     W=5.4;p.box(W,.05,8.4,(W/2,.018,4.0),col='#b9b2a6',layer=CONC,bev=0);p.box(W-.5,.03,3.0,(W/2,.045,4.9),col='#a07850',layer=DECK,bev=0,turn=True)
     for x in(.08,W-.08):
-        post(p,x,.9);post(p,x,6.4);p.box(.16,.30,9.0,(x,H+.13,3.2),col=BRZ,rough=.45,metal=.4)
+        post(p,x,2.1);post(p,x,6.4);p.box(.16,.30,7.2,(x,H+.13,4.1),col=BRZ,rough=.45,metal=.4)
         p.box(.14,.9,4.2,(x,.45,4.3),col='#fff',layer=STONE);p.box(.20,.05,4.3,(x,.92,4.3),col='#b7ad9c',layer=CONC);p.box(.03,1.95,4.0,(x,1.95,4.3),col='#20303a',rough=.05,emit=1,bev=0,sub=0)
         for z in(2.3,3.6,5.0,6.3):p.box(.07,2.1,.06,(x,1.98,z),col=BRZ,rough=.5,metal=.4)
     p.box(W,H,.2,(W/2,H/2,6.5),col=CED,layer=SIDING);p.box(W,.9,.3,(W/2,.45,6.48),col='#fff',layer=STONE)
-    p.box(W+.5,.06,9.4,(W/2,H+.33,3.0),(.03,0,0),col='#e6b792',layer=DECK,bev=0,turn=True);p.box(W+.6,.14,9.6,(W/2,H+.46,3.0),(.03,0,0),col='#3c4144',rough=.55,metal=.4);p.box(W+.6,.44,.10,(W/2,H+.52,-1.85),col=BRZ,rough=.4,metal=.4);p.box(W+.5,.03,.02,(W/2,H+.33,-1.91),col='#fff0d2',emit=1,bev=0)
+    p.box(W+.2,.06,7.2,(W/2,H+.33,4.1),(.03,0,0),col='#e6b792',layer=DECK,bev=0,turn=True);p.box(W+.26,.14,7.3,(W/2,H+.46,4.1),(.03,0,0),col='#3c4144',rough=.55,metal=.4);p.box(W+.26,.42,.10,(W/2,H+.52,.42),col=BRZ,rough=.4,metal=.4);p.box(W+.2,.03,.02,(W/2,H+.33,.36),col='#fff0d2',emit=1,bev=0)
     for x in(1.4,4.0):
         for z in(1.2,4.4):p.cyl(.066,.066,.012,(x,H+.27,z),col='#fff0cf',emit=1,seg=14,ch=0)
     # big swing screen on a stand and a two-seat bench
@@ -164,6 +166,19 @@ def academy(p):
 @prop
 def monitor(p):  # launch monitor beside the ball
     p.box(.30,.34,.14,(0,.19,0),(0,.0,0),col='#e4e3de',rough=.35,bev=.03);p.box(.24,.16,.01,(0,.22,-.072),col=BLK,rough=.15,bev=.0);p.box(.16,.012,.01,(0,.10,-.073),col='#9fe8c0',emit=.8,bev=0);p.tube([(-.14,.0,-.08),(0,.06,0),(.14,.0,-.08)],.01,6,col=BLK)
+# ---------- shot tracing: a double sided screen on the front beam, a camera above and one beside every mat
+@prop
+def tscreen(p):  # origin on the bay's left corner, screen centre at (2.42, 2.52, .62)
+    p.box(.98,.60,.05,(2.42,2.52,.62),col='#101213',rough=.25,bev=.014);p.box(.98,.018,.056,(2.42,2.235,.62),col='#7dffb8',emit=.8,bev=0)
+    for s in(-1,1):p.box(.03,.24,.03,(2.42+s*.30,2.92,.62),col=BRZ,rough=.4,metal=.5)
+    # camera over the ball, looking down the range
+    p.box(.05,.16,.05,(1.52,2.98,.62),col=BRZ,rough=.4,metal=.5);p.box(.15,.13,.26,(1.52,2.86,.55),(.10,0,0),col='#e9e8e3',rough=.3,bev=.022);p.cyl(.046,.046,.05,(1.52,2.873,.405),(pi/2+.10,0,0),col='#0c0e10',rough=.06,seg=20);p.cyl(.055,.055,.02,(1.52,2.87,.425),(pi/2+.10,0,0),col='#2a2e31',rough=.3,metal=.6,seg=20);p.box(.022,.014,.006,(1.575,2.905,.418),(.10,0,0),col='#7dffb8',emit=1,bev=0)
+    # low unit at the front corner of the mat
+    p.box(.20,.24,.16,(2.60,.13,.36),(0,.18,0),col='#e9e8e3',rough=.3,bev=.03);p.box(.16,.13,.012,(2.585,.16,.279),(0,.18,0),col='#0c0e10',rough=.08,bev=.004);p.cyl(.036,.036,.016,(2.585,.16,.272),(pi/2,0,.0),col='#1b2126',rough=.05,seg=18);p.box(.05,.012,.012,(2.60,.075,.276),(0,.18,0),col='#7dffb8',emit=1,bev=0)
+@prop
+def tmast(p):  # range camera pair on a short mast at the ends of the building, stands on the front beam
+    p.cyl(.035,.045,1.0,(0,.5,0),col=BRZ,rough=.4,metal=.5,seg=12);p.box(.62,.05,.05,(0,.92,-.02),col=BRZ,rough=.4,metal=.5)
+    for s in(-1,1):p.box(.17,.15,.34,(s*.24,1.03,-.06),(.08,-s*.16,0),col='#e9e8e3',rough=.3,bev=.025);p.cyl(.056,.056,.05,(s*.262,1.045,-.245),(pi/2+.08,0,0),col='#0c0e10',rough=.06,seg=20);p.box(.022,.014,.008,(s*.20,1.085,-.236),col='#7dffb8',emit=1,bev=0)
 # ---------- drop-off: a low cylinder in a concrete ring
 @prop
 def drop(p):

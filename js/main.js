@@ -23,7 +23,7 @@ scene.add(rig, crowd.group); rig.add(neck); neck.add(cam); neck.position.y = 1.6
 const W = createWorld(scene, renderer), B = createBalls(scene, W), V = createView(rig, cam), streaks = createStreaks(scene);
 
 // ---------- state
-const fresh = () => ({ v: 1, r3: 1, cash: 10, up: {}, stock: 260, field: 1250, carry: 0, bag: [], album: {}, tut: 0, day: 1, hour: 9, stats: { balls: 0, earned: 0, golfers: 0, lost: 0 }, x: -17.5, z: -5, yaw: 0 });
+const fresh = () => ({ v: 1, r3: 1, cash: 10, up: {}, stock: 180, field: 950, carry: 0, bag: [], album: {}, tut: 0, day: 1, hour: 9, stats: { balls: 0, earned: 0, golfers: 0, lost: 0 }, x: -17.5, z: -5, yaw: 0 });
 let S = fresh(), K = calc(S.up), playing = false, ready = false;
 const P = { x: 0, y: 0, z: 0, yaw: 0, pitch: -.12, h: 1.8, r: .38, sp: 0, vx: 0, vz: 0, shake: 0, fov: 56 };
 P.rest = () => vh > vw ? -.44 : -.2; // how far down you look by default, so the balls at your feet are in view
@@ -34,11 +34,12 @@ window.__g = G;
 function setup(st) {
   S = Object.assign(fresh(), st); S.stats = Object.assign(fresh().stats, S.stats); K = calc(S.up);
   if (st && !st.r3) { S.field = Math.max(S.field, 1250 + 600 * K.land); S.stock = Math.max(S.stock, Math.min(K.dispCap, 260)); } // saves from before the big ball delivery
+  if (S.up.bays > 4) { S.up.floor = Math.max(S.up.floor || 0, S.up.bays - 4); S.up.bays = 4; K = calc(S.up); } // the second floor used to be part of the bays
   B.clear(); for (const g of G.golfers) scene.remove(g.p.g); G.golfers.length = 0;
   W.build(K); W.setStock(S.stock / K.dispCap); gear();
   B.gather = K.greens; B.scatter(Math.min(S.field, 6000)); if (!st) for (let i = 0; i < 60; i++) B.place(S.x + rand(-2.6, 3.4), S.z - rand(1.6, 12));
   Object.assign(P, { x: S.x, z: S.z, yaw: S.yaw, pitch: P.rest() });
-  for (let i = 0; i < K.bays; i++) if (Math.random() < .88) spawn(i, true);
+  for (const i of K.list) if (Math.random() < .88) spawn(i, true);
   for (const f of G.hooks.start) f();
   hud(true);
 }
@@ -50,7 +51,7 @@ G.gear = gear;
 
 // ---------- money and messages
 let gainAcc = 0, gainT = 0;
-function earn(v, quiet) { S.cash += v; S.stats.earned += v; gainAcc += v; gainT = .25; if (!quiet) sfx.cash(); }
+function earn(v, quiet, cat = 'tips') { if (cat) G.biz.book(cat, v); S.cash += v; S.stats.earned += v; gainAcc += v; gainT = .25; if (!quiet) sfx.cash(); }
 // Small see-through notes at the top right that fade away by themselves. Kinds: tip, info, find, sale, party, alert.
 function note(kind, t, total, ms) {
   const N = $('notes'), l = N.lastElementChild; if (l && l.dataset.t === t && !total) return; const d = document.createElement('div'); d.className = 'note ' + kind; d.dataset.t = t; d.textContent = t; if (total) { const b = document.createElement('b'); b.textContent = total; d.append(b); }
@@ -61,7 +62,7 @@ G.earn = earn; G.toast = toast; G.note = note;
 
 // ---------- golfers
 const pool = []; const teeG = sph(.0215, 10, 8), teeM = new THREE.MeshLambertMaterial({ color: 0xf6f6f0 });
-const bayX = i => i < 0 ? (W.lessonX || 0) + 1.6 : BAY0 + BAYW * ((i % K.perDeck) + .5), bayY = i => i >= K.perDeck ? 3.5 : 0; // bay -1 is the lesson bay
+const bayX = i => i < 0 ? (W.lessonX || 0) + 1.6 + 5.7 * (-1 - i) : BAY0 + BAYW * ((i % K.perDeck) + .5), bayY = i => i >= K.perDeck ? 3.5 : 0; // bays -1 and -2 are the lesson bays
 // how relaxed the crowd is: nobody at lunch, most people by the evening
 const looseness = () => smooth(13.5, 21, S.hour); G.loose = looseness;
 function spawn(bay, instant) {
@@ -85,7 +86,7 @@ function golferUpdate(g, dt) {
     g.wait += dt; g.yaw += Math.atan2(Math.sin(Math.PI - g.yaw), Math.cos(Math.PI - g.yaw)) * Math.min(1, dt * 6); g.t += dt; standPose(p, g.t); pg.rotation.y = g.yaw;
     if (g.wait > 1.4) {
       const want = [20, 30, 30, 40], n = Math.min(pick(want), Math.floor(S.stock / 20) * 20 || 0);
-      if (n >= 20) { S.stock -= n; g.left = n; const v = Math.round(n * K.ball * (G.ext.pay || 1) * 4) / 4; earn(v); S.stats.golfers++; W.setStock(S.stock / K.dispCap); go(g, 'golf'); }
+      if (n >= 20) { S.stock -= n; g.left = n; const v = Math.round(n * K.ball * (G.ext.pay || 1) * 4) / 4; earn(v, false, 'balls'); S.stats.golfers++; W.setStock(S.stock / K.dispCap); go(g, 'golf'); }
       else if (g.wait > 40) { S.stats.lost++; if (lostT <= 0) { lostT = 30; toast('Golfers are leaving. The dispenser is empty.', 'alert'); sfx.no(); } g.left = 0; go(g, 'gone'); }
     }
   } else if (g.st === 'golf') {
@@ -97,13 +98,13 @@ function golferUpdate(g, dt) {
       const aim = cart ? { x: P.x, z: P.z, p: .6 } : target(g);
       const [i, q, sp] = B.hit(bayX(g.bay) + .35, g.y + .09, .95, g.skill, W.len, aim, g.loose); sfx.hit(Math.hypot(P.x - g.x, P.z)); G.ext.onHit?.(i, g, q, sp);
     }
-    if (t > 3.3) { if (g.left <= 0 || (G.ext.closed && G.ext.closed())) { S.stock = Math.min(K.dispCap, S.stock + Math.max(0, g.left)); setGolf(p, false); p.tee.visible = false; if (g.bay < 0) { const v = LESSON[K.pro]; earn(v); S.lessons = (S.lessons || 0) + 1; note('sale', 'Lesson finished', `$${v}`); } go(g, 'gone'); } else { g.swing = -rand(2.6, 7.6) / (G.ext.pace || 1); g.hit = false; } }
+    if (t > 3.3) { if (g.left <= 0 || (G.ext.closed && G.ext.closed())) { S.stock = Math.min(K.dispCap, S.stock + Math.max(0, g.left)); setGolf(p, false); p.tee.visible = false; if (g.bay < 0) { const v = LESSON[K.pro]; earn(v, false, 'lesson'); S.lessons = (S.lessons || 0) + 1; note('sale', 'Lesson finished', `$${v}`); } else G.biz.leaving(); go(g, 'gone'); } else { g.swing = -rand(2.2, 6.4) / ((G.ext.pace || 1) * (G.ext.rush || 1)); g.hit = false; } }
   }
 }
 function go(g, then) {
   // everyone uses the walkway behind the sofas; the stairs to the second deck are at the far end
   g.st = 'walk'; g.then = then; const x = bayX(g.bay), y = bayY(g.bay), r = W.bayR, lane = rand(6.4, 7), up = y ? [[r + 2.4, 7, 0], [r + 2.4, 1.6, 0], [r + .86, 1.7, 0], [r + .86, 6.7, y], [r + .86, 7.1, y]] : [];
-  const inn = g.bay < 0 ? [[r + 2.35, lane], [r + 2.35, .7], [x - 1.2, .7]] : [...up, [x - 1.15, y ? 7.1 : lane, y], [x - 1.15, 3, y], [x - .5, 1.6, y]];
+  const inn = g.bay < -1 ? [[r + 2.35, lane], [r + 2.35, -1.1], [x - 1.2, -1.1], [x - 1.2, .7]] : g.bay < 0 ? [[r + 2.35, lane], [r + 2.35, .7], [x - 1.2, .7]] : [...up, [x - 1.15, y ? 7.1 : lane, y], [x - 1.15, 3, y], [x - .5, 1.6, y]];
   if (then === 'golf') { const b = K.bar && g.eats && Math.random() < .5 ? pick(BARS.filter(b => b[0] <= K.bar)) : null; g.path = [[-14.4, 6.6], ...(b ? [[b[2] + rand(-.5, .5) * b[3], 6.85, 0, 2.4]] : []), ...inn]; }
   else if (g.x > BAY0 - 1) g.path = [...inn.slice(0, -1).reverse(), [-13.8, 7.2, 0], [rand(-16.5, -14), 12, 0], [rand(-14, 6), 26, 0]]; else g.path = [[rand(-15, -11), 26]];
   if (then === 'gone') g.free = true;
@@ -117,12 +118,12 @@ function target(g) {
 // something from the bar; the menu grows with each upgrade
 function snack(g) {
   g.snack = rand(26, 62); const lv = K.bar, late = S.hour > 16.5; if (!lv) return; let tot = 0; const party = G.ext.eat > 1, w = MENU.map(([n, v, l]) => { const k = l > lv ? 0 : n === 'Party platter' ? party ? .8 : .08 : /beer/i.test(n) ? late ? 2.4 : .7 : l === lv ? 1.5 : 1; tot += k; return k; });
-  let r = Math.random() * tot, i = 0; while (i < w.length - 1 && (r -= w[i]) > 0) i++; const [n, v] = MENU[i]; earn(v, true); S.food = (S.food || 0) + v; if (Math.hypot(P.x - g.x, P.z - g.z) < 24) sfx.till(); if (!S.fed) { S.fed = 1; hint(`First sale at the bar: ${n.toLowerCase()}, $${v}. Not everyone buys, but it adds up.`, 6); } else if (v > 40) note('sale', `${n} for one of the sofas`, `$${v}`);
+  let r = Math.random() * tot, i = 0; while (i < w.length - 1 && (r -= w[i]) > 0) i++; const [n, v] = MENU[i]; earn(v, true, 'food'); S.food = (S.food || 0) + v; if (Math.hypot(P.x - g.x, P.z - g.z) < 24) sfx.till(); if (!S.fed) { S.fed = 1; hint(`First sale at the bar: ${n.toLowerCase()}, $${v}. Not everyone buys, but it adds up.`, 6); } else if (v > 40) note('sale', `${n} for one of the sofas`, `$${v}`);
 }
 let arr = 2, lostT = 0, lesT = 4;
 function golfers(dt) {
-  lostT -= dt; arr -= dt; if (arr <= 0) { arr = rand(1.7, 3.6) * (G.ext.arrive || 1); if (!(G.ext.closed && G.ext.closed()) && queue() < 5) { const used = new Set(G.golfers.filter(g => !g.free).map(g => g.bay)), f = []; for (let i = 0; i < K.bays; i++) if (!used.has(i)) f.push(i); if (f.length) spawn(pick(f)); } }
-  lesT -= dt; if (lesT <= 0) { lesT = 2; if (K.pro && W.lessonX && !(G.ext.closed && G.ext.closed()) && S.hour < 21 && S.stock >= 7 && !G.golfers.some(g => g.bay < 0 && !g.free && g.left > 2)) { S.stock -= 7; spawn(-1); } }
+  lostT -= dt; arr -= dt; if (arr <= 0) { arr = rand(1.7, 3.6) * (G.ext.arrive || 1); if (!(G.ext.closed && G.ext.closed()) && queue() < 5) { const used = new Set(G.golfers.filter(g => !g.free).map(g => g.bay)), f = []; for (const i of K.list) if (!used.has(i)) f.push(i); if (f.length) spawn(pick(f)); } }
+  lesT -= dt; if (lesT <= 0) { lesT = 2; if (K.pro && W.lessonX && !(G.ext.closed && G.ext.closed()) && S.hour < 21) for (let b = -1; b >= -K.pros; b--) if (S.stock >= 7 && !G.golfers.some(g => g.bay === b && !g.free && g.left > 2)) { S.stock -= 7; spawn(b); break; } }
   for (let i = G.golfers.length - 1; i >= 0; i--) { const g = G.golfers[i]; golferUpdate(g, dt); if (g.st === 'gone') { scene.remove(g.p.g, g.p.tee); g.posed = false; pool.push(g.p); G.golfers.splice(i, 1); } }
 }
 G.spawn = spawn;
@@ -157,7 +158,7 @@ function deposit(dt) {
     else { const n = Math.min(S.carry, K.dispCap - S.stock); S.carry -= n; S.stock += n; fillDirty = true; W.setStock(S.stock / K.dispCap); G.pour(n, [DISP.x, 1.35, DISP.z - .85]); if (n > 4) note('info', S.stock >= K.dispCap ? 'Into the dispenser, now full' : 'Into the dispenser', `${n.toLocaleString('en-US')} balls`); if (S.tut === 1) S.tut = 2; }
   }
   if (S.bag.length && near(BIN, G.mode === 'cart' ? 5 : 2.8)) { // every used ball at once
-    const n = S.bag.length, by = G.ext.sell || 1; let sum = 0; for (const t of S.bag) sum += SPECIALS[t].v * by; S.bag.length = 0; earn(sum); G.pour(n, [BIN.x, 1.05, BIN.z]); note('sale', n > 1 ? `${n} used balls sold` : 'Used ball sold', money(sum), 4200);
+    const n = S.bag.length, by = G.ext.sell || 1; let sum = 0; for (const t of S.bag) sum += SPECIALS[t].v * by; S.bag.length = 0; earn(sum, false, 'used'); G.pour(n, [BIN.x, 1.05, BIN.z]); note('sale', n > 1 ? `${n} used balls sold` : 'Used ball sold', money(sum), 4200);
   }
 }
 // everything lands within half a second, however much it is
@@ -207,7 +208,7 @@ function drawShop() {
   const tabs = [...new Set(SHOP.map(i => i.tab)), 'Album'], T = $('tabs'), Ls = $('list'), el = (t, x, c) => { const e = document.createElement(t); if (x) e.textContent = x; if (c) e.className = c; return e; }; $('pcash').textContent = money(S.cash);
   T.replaceChildren(...tabs.map(t => { const b = el('button', t, t === tab ? 'on' : ''); if (SHOP.some(i => i.tab === t && can(i))) b.append(el('i')); b.onclick = () => { tab = t; drawShop(); Ls.scrollTop = Ls.scrollLeft = 0; }; return b; })); Ls.classList.toggle('album', tab === 'Album');
   if (tab === 'Album') { const u = `url(${new URL('../assets/shop/ball.webp', import.meta.url).href})`; Ls.replaceChildren(...SPECIALS.map((s, i) => { const n = S.album[i], c = el('div', '', 'ball' + (n ? '' : ' no')), b = el('i'), d = el('div'); b.style.backgroundImage = u + (s.s && n ? `,linear-gradient(115deg,${s.c} 40%,${s.s} 40% 60%,${s.c} 60%)` : ''); b.style.backgroundColor = n ? s.c : '#8a9298'; d.append(el('h2', n ? s.n : 'Not found yet'), el('small', n ? `Found ${n}. Sells for ${money(s.v)}` : s.v > 40 ? 'Very rare' : s.v > 12 ? 'Rare' : 'Stray')); c.append(b, d); return c; })); return; }
-  Ls.replaceChildren(...SHOP.filter(i => i.tab === tab).sort((a, b) => nextCost(a) - nextCost(b)).map(i => {
+  Ls.replaceChildren(...(tab === 'Business' ? G.biz.cards(drawShop) : []), ...SHOP.filter(i => i.tab === tab).sort((a, b) => nextCost(a) - nextCost(b)).map(i => {
     const l = S.up[i.id] || 0, x = i.lv[l], o = x || i.lv[l - 1], c = el('div', '', 'card' + (x ? '' : ' done')), p = el('div', '', 'pic'), t = el('div', '', 'tx'), b = el('button', '', 'btn'); p.style.backgroundImage = `url(${pic(i.id, x ? l + 1 : l)})`;
     if (i.lv.length > 1) { const k = el('div', '', 'pips'); k.setAttribute('aria-label', `${l} of ${i.lv.length} owned`); i.lv.forEach((_, n) => k.append(el('i', '', n < l ? 'y' : ''))); p.append(k); } t.append(el('h2', o.n), el('p', o.d)); c.append(p, t, b);
     if (!x) { b.textContent = 'Owned'; b.disabled = true; return c; } const nd = need(i), ok = !nd && x.c <= S.cash; b.className += ok ? ' go' : ' poor'; b.append(el('span', nd ? i.needText : ok ? `Buy for ${money(x.c)}` : `${money(Math.ceil(x.c - S.cash))} more to buy`)); if (!nd && !ok) { const f = el('i'); f.style.width = S.cash / x.c * 100 + '%'; b.append(f); } b.onclick = () => buy(i); return c;
@@ -215,9 +216,9 @@ function drawShop() {
 }
 function buy(i) {
   const l = S.up[i.id] || 0, x = i.lv[l]; if (!x || need(i)) return; if (x.c > S.cash) { sfx.no(); return; } const was = K.dispCap; S.cash -= x.c; S.up[i.id] = l + 1; K = calc(S.up); sfx.buy();
-  if (i.id === 'disp') S.stock = Math.min(K.dispCap, S.stock + [200, 300, 400, 600, 800][l]);
-  if (['disp', 'bays', 'mats', 'greens', 'land', 'roof', 'lights', 'tracer', 'drop', 'washer', 'bar', 'pro'].includes(i.id)) { W.build(K); W.setStock(S.stock / K.dispCap); for (const g of G.golfers) if (g.st === 'golf') g.bay < 0 ? tee(g) : g.y = bayY(g.bay); }
-  if (i.id === 'land') B.scatter(l ? 800 : 600); if (i.id === 'greens') { B.gather = K.greens; B.wake(); }
+  if (i.id === 'disp') S.stock = Math.min(K.dispCap, S.stock + [120, 200, 300, 450, 600][l]);
+  if (['disp', 'bays', 'mats', 'greens', 'land', 'roof', 'lights', 'tracer', 'drop', 'washer', 'bar', 'pro', 'pro2', 'floor', 'putt', 'ads'].includes(i.id)) { W.build(K); W.setStock(S.stock / K.dispCap); for (const g of G.golfers) if (g.bay >= 0 && !g.free && !K.list.includes(g.bay)) { const used = G.golfers.map(o => o.bay), b = K.list.find(b => !used.includes(b)); g.bay = b ?? K.list[0]; if (g.st === 'golf') tee(g); } else if (g.st === 'golf') g.bay < 0 ? tee(g) : g.y = bayY(g.bay); }
+  if (i.id === 'land') B.scatter(l ? 500 : 400); if (i.id === 'greens') { B.gather = K.greens; B.wake(); }
   if (['tool', 'carry'].includes(i.id)) gear(); for (const f of G.hooks.build) f(i.id); const sl = $('list').scrollLeft, st = $('list').scrollTop; drawShop(); $('list').scrollLeft = sl; $('list').scrollTop = st; hud(); save(snapshot());
 }
 G.buy = id => buy(SHOP.find(i => i.id === id));
@@ -325,7 +326,9 @@ G.gearFill = () => { fillDirty = true; }; G.persist = () => save(snapshot(), tru
 
 // ---------- menu and start
 const setPlay = t => { $('bPlay').lastElementChild.textContent = t; }, line = () => `Day ${S.day}. ${money(S.cash)} in the till, ${S.stats.balls.toLocaleString('en-US')} balls picked up.`;
-function showMenu(on) { playing = !on; $('menu').hidden = !on; $('hud').hidden = on; hideSelf(on); if (on) { save(snapshot(), true); setPlay('Continue'); $('mtext').textContent = line(); setMotor(-1); } else { $('sheet').hidden = true; keep(); if (S.up && !S.told3) { S.told3 = 1; if (S.stats.balls > 30) hint('A big delivery came in: more balls, more golfers and new targets where shots gather.', 8); } } if (on) setWind(0); }
+function away() { const ms = Date.now() - (S.t || Date.now()), r = ms > 0 && !G.busy && S.stats.golfers ? G.biz.away(ms) : null; if (r) { S.t = Date.now(); G.biz.awayCard(r); save(snapshot(), true); } } // what the manager earned while the game was closed
+G.away = away;
+function showMenu(on) { playing = !on; if (!on) away(); $('menu').hidden = !on; $('hud').hidden = on; hideSelf(on); if (on) { save(snapshot(), true); setPlay('Continue'); $('mtext').textContent = line(); setMotor(-1); } else { $('sheet').hidden = true; keep(); if (!S.told4) { S.told3 = S.told4 = 1; if (S.stats.balls > 30) hint('New in the shop: a Business tab with marketing, members, sponsors and more.', 8); } } if (on) setWind(0); }
 const top = (() => { try { return window.self === window.top; } catch { return false; } })(), app = matchMedia('(display-mode:standalone),(display-mode:fullscreen)').matches || navigator.standalone, ios = /iP(hone|ad|od)/.test(navigator.userAgent), touch = matchMedia('(pointer:coarse)').matches;
 $('bPlay').onclick = () => { unlock(); if (!ready) return; if (top && touch && !app && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).then(() => screen.orientation?.lock?.('portrait')).catch(() => { }); showMenu(false); };
 $('mnav').onclick = e => { const g = e.target.dataset.go; if (!g) return; unlock(); if (g === 'set') settings(); else openShop(g === 'album' ? 'Album' : tab === 'Album' ? 'Gear' : tab); };
@@ -340,7 +343,7 @@ function settings(msg) {
   sh.hidden = false;
 }
 G.settings = settings;
-document.addEventListener('visibilitychange', () => { pause(document.hidden); if (document.hidden && ready && playing) save(snapshot(), true); }); addEventListener('pagehide', () => { if (ready && playing) save(snapshot(), true); });
+document.addEventListener('visibilitychange', () => { pause(document.hidden); if (document.hidden && ready && playing) save(snapshot(), true); else if (!document.hidden && ready && playing) away(); }); addEventListener('pagehide', () => { if (ready && playing) save(snapshot(), true); });
 addEventListener('resize', resize); new ResizeObserver(resize).observe(document.documentElement);
 
 async function boot() {

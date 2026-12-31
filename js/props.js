@@ -2,7 +2,7 @@
 import * as THREE from './three.js';
 export const base = new URL('../assets/', import.meta.url).href, SETS = {}, propU = { uNight: { value: 0 }, uWet: { value: 0 }, uRoom: { value: new THREE.Vector4(0, 0, 0, 0) } };
 // warm light inside the hitting bays: x from, x to, height, how much the roof shades it by day
-export const ROOM = `uniform vec4 uRoom;varying vec3 vWp;vec3 room(float n){float k=smoothstep(uRoom.x-.4,uRoom.x+.2,vWp.x)*smoothstep(uRoom.y+.4,uRoom.y-.2,vWp.x)*smoothstep(-2.2,1.4,vWp.z)*step(vWp.z,11.)*step(vWp.y,uRoom.z);return vec3(1.,.80,.58)*k*mix(.20*uRoom.w,.42+.30*uRoom.w,n);}`;
+export const ROOM = `uniform vec4 uRoom;varying vec3 vWp;vec3 room(float n){float k=smoothstep(uRoom.x-.4,uRoom.x+.2,vWp.x)*smoothstep(uRoom.y+.4,uRoom.y-.2,vWp.x)*smoothstep(-1.4,1.2,vWp.z)*step(vWp.z,11.)*step(vWp.y,uRoom.z);return vec3(1.,.80,.58)*k*mix(.20*uRoom.w,.42+.30*uRoom.w,n);}`;
 const TILE = [1, 1.2, 1, 1.6, 1.6, 2, .8, 1.2, .5, 1, .5, .2], NL = TILE.length;
 export const texs = {}, TL = new THREE.TextureLoader(), prog = { n: 0, d: 0, cb: null };
 export const track = p => { prog.n++; return p.then(r => { prog.d++; prog.cb?.(prog.d / prog.n); return r; }); }; // drives the loading bar

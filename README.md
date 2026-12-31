@@ -24,7 +24,7 @@ The game saves by itself in the browser. To move a save to another phone or brow
 
 Plain web files with no build step: open `index.html` through any web server.
 
-- `js/`: the game. `world.js` is the place, `people.js` the golfers, `props.js` the models, `extras.js` the cart, drop-offs, crew, parties and weather, `data.js` every price and upgrade.
+- `js/`: the game. `world.js` is the place, `people.js` the golfers, `props.js` the models, `extras.js` the cart, drop-offs, crew, events and weather, `biz.js` the books, marketing, members and the manager, `data.js` every price and upgrade.
 - `js/three.js`: the [three.js](https://threejs.org) 3D library (MIT license).
 - `assets/`: models and textures made in Blender. Body shapes come from [MakeHuman](https://static.makehumancommunity.org) (CC0). The typefaces are [Geist](https://github.com/vercel/geist-font) and [Playball](https://github.com/googlefonts/play-ball) (both SIL Open Font License).
 - `art/`: the scripts that make everything in `assets/`.
