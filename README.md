@@ -2,7 +2,7 @@
 
 A first-person 3D game about running a golf driving range beside a mountain lake. Walk or run the grass, pick up balls, fill the dispenser, get paid by the golfers, and buy better gear.
 
-**Play:** https://kevitreal.github.io/range-game/
+**Play:** https://kevitreal.github.io/Range-game/
 
 On an iPhone, open the link in Safari, tap Share, then **Add to Home Screen**. Opened from there, the game fills the whole screen and also works with no signal.
 
