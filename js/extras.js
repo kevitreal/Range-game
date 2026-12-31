@@ -72,7 +72,7 @@ export function install(G) {
   let recT = 0;
   function drops(dt) {
     const s = S(); s.transit = s.transit || []; for (const t of s.transit) t.t -= dt;
-    for (const st of stations) if (s.carry > 0 && Math.hypot(P.x - st.x, P.z - st.z) < (G.mode === 'cart' ? 4.4 : K().tool >= 3 ? 3.4 : 2.6)) { const n = s.carry; s.carry = 0; G.gearFill(); pipe(n, st); G.pour(n, [st.x, st.y + .8, st.z]); if (n > 4) G.chit('Dropped off', [], 'On the way to the dispenser', `${n.toLocaleString('en-US')} balls`); if (!s.sent) { s.sent = 1; G.hint('The pipe sends these back to the dispenser for you.', 5); } }
+    for (const st of stations) if (s.carry > 0 && Math.hypot(P.x - st.x, P.z - st.z) < (G.mode === 'cart' ? 4.4 : K().tool >= 3 ? 3.4 : 2.6)) { const n = s.carry; s.carry = 0; G.gearFill(); pipe(n, st); G.pour(n, [st.x, st.y + .8, st.z]); if (n > 4) G.note('info', 'On the way to the dispenser', `${n.toLocaleString('en-US')} balls`); if (!s.sent) { s.sent = 1; G.hint('The pipe sends these back to the dispenser for you.', 5); } }
     const f = s.transit[0]; if (f && f.t <= 0 && s.stock < K().dispCap) { recT += dt * Math.max(60, f.n); const n = Math.min(Math.floor(recT), f.n, K().dispCap - s.stock); if (n > 0) { recT -= n; f.n -= n; s.stock += n; W.setStock(s.stock / K().dispCap); } if (f.n <= 0) s.transit.shift(); }
   }
   const pipe = (n, st) => { const q = S().transit, l = q[q.length - 1], t = 3 - st.z / 14; if (l && t - l.t < 1.2) l.n += n; else q.push({ n, t }); };
@@ -167,11 +167,11 @@ export function install(G) {
   const bonus = () => Math.round(K().bays * 18 * K().ball / 5) * 5;
   function parties(dt) {
     const s = S(); if (party.on) {
-      party.t -= dt; if (s.stock < 20 && !party.dry) { party.dry = true; G.toast('The dispenser ran dry. No party bonus.'); sfx.no(); }
-      if (party.t <= 0 || shut()) { party.on = false; W.party.visible = false; ext.pace = ext.pay = ext.eat = 1; party.next = rand(170, 260); if (!party.dry) { G.earn(bonus()); s.parties = (s.parties || 0) + 1; sfx.horn(); G.toast(`${party.name} over. You kept up! Bonus: $${bonus()}`, true, 5000); } else G.toast(`${party.name} over.`); }
+      party.t -= dt; if (s.stock < 20 && !party.dry) { party.dry = true; G.toast('The dispenser ran dry. No party bonus.', 'alert'); sfx.no(); }
+      if (party.t <= 0 || shut()) { party.on = false; W.party.visible = false; ext.pace = ext.pay = ext.eat = 1; party.next = rand(170, 260); if (!party.dry) { G.earn(bonus()); s.parties = (s.parties || 0) + 1; sfx.horn(); G.note('party', `${party.name} over. You kept up!`, `$${bonus()} bonus`, 5000); } else G.toast(`${party.name} over.`, 'party'); }
     } else if (K().bays >= 6 && s.tut > 2) {
-      party.next -= dt; if (party.next < 25 && !party.soon) { if (s.hour > closeAt() - 2.6) { party.next = 60; return; } party.soon = true; party.name = pick(['Birthday party', 'Birthday party', 'Company outing', 'Company outing', 'League night', 'High school team']); sfx.horn(); G.toast(`${party.name} arriving in 25 seconds. Stock up!`, true, 5000); }
-      if (party.next <= 0) { party.soon = false; party.on = true; party.t = 75; party.dry = false; W.party.visible = true; ext.pace = 1.7; ext.pay = 1.25; ext.eat = { 'Birthday party': 2.4, 'Company outing': 2.8 }[party.name] || 1.5; for (const g of G.golfers) if (Math.random() < .5) g.eats = true; sfx.horn(); G.hint(`${party.name}! Golfers pay 25% extra${K().bar ? ' and order more food' : ''}. Keep the dispenser stocked for 75 seconds to earn a $${bonus()} bonus.`, 6); }
+      party.next -= dt; if (party.next < 25 && !party.soon) { if (s.hour > closeAt() - 2.6) { party.next = 60; return; } party.soon = true; party.name = pick(['Birthday party', 'Birthday party', 'Company outing', 'Company outing', 'League night', 'High school team']); sfx.horn(); G.note('party', `${party.name} on the way. Stock up!`, 'In 25 seconds', 5000); }
+      if (party.next <= 0) { party.soon = false; party.on = true; party.t = 75; party.dry = false; W.party.visible = true; ext.pace = 1.7; ext.pay = 1.25; ext.eat = { 'Birthday party': 2.4, 'Company outing': 2.8 }[party.name] || 1.5; for (const g of G.golfers) if (Math.random() < .5) g.eats = true; sfx.horn(); G.note('party', `${party.name}! Golfers pay 25% extra. Keep the dispenser stocked for 75 seconds.`, `$${bonus()} bonus`, 7000); }
     }
     ext.arrive = (party.on ? .35 : 1) * (wet > .4 && !K().roof ? 2.4 : 1) * (K().bays > 16 ? .4 : K().bays > 12 ? .65 : 1);
   }
@@ -185,7 +185,7 @@ export function install(G) {
     const s = S(); if (!s.dayStart) newDay(s); const lim = closeAt() + 1.1; if (s.hour < lim) s.hour += dt / HOUR;
     const w = s.rain && s.hour > s.rain[0] && s.hour < s.rain[0] + s.rain[1] ? 1 : 0; if (w && wet === 0 && !s.rainTold) { s.rainTold = s.day; G.toast(K().roof ? 'Rain. The covered bays keep golfers dry.' : 'Rain. Fewer golfers come until it stops.'); } wet = clamp(wet + Math.sign(w - wet) * dt * .25, 0, 1); if (Math.abs(w - wet) < .01) wet = w;
     if ((timeT -= dt) <= 0) { timeT = .25; W.setTime(s.hour, wet); const h = Math.floor(s.hour), m = Math.floor((s.hour % 1) * 6) * 10; let t = `Day ${s.day}, ${(h + 11) % 12 + 1}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; if (party.on) t = `${party.name}: ${Math.ceil(party.t)}s`; else if (party.soon) t = `${party.name} in ${Math.ceil(party.next)}s`; else if (shut()) t = `Day ${s.day}, closed`; const c = $('clock'); c.hidden = false; c.textContent = t; c.classList.toggle('party', party.on || party.soon); btns(); snd.night = s.hour > 20; }
-    if (!shut() && s.tut > 2) { const m = s.hour > 19.6 ? 2 : s.hour > 16.6 ? 1 : 0; if (m > mood) { if (mood || s.hour < 17.2 || m === 2) G.toast(m > 1 ? 'Evening crowd. More laughing than aiming, watch for shanks.' : 'After-work crowd. Looser swings, wilder shots.', false, 4200); mood = m; } }
+    if (!shut() && s.tut > 2) { const m = s.hour > 19.6 ? 2 : s.hour > 16.6 ? 1 : 0; if (m > mood) { if (mood || s.hour < 17.2 || m === 2) G.toast(m > 1 ? 'Evening crowd. More laughing than aiming, watch for shanks.' : 'After-work crowd. Looser swings, wilder shots.'); mood = m; } }
     if (shut() && !told) { told = true; G.hint('Closed for the night. Clear the grass while it is quiet, or go home.', 7); }
     rain.visible = wet > .1; if (rain.visible) { rain.material.opacity = .42 * wet; rain.position.set(rig.position.x, rig.position.y, rig.position.z); for (let i = 0; i < RN; i++) { const o = i * 6 + 1; let y = rp[o] - dt * 13; if (y < 0) y += 9; rp[o] = y; rp[o + 3] = y + .42; } rg.attributes.position.needsUpdate = true; }
   }

@@ -6,7 +6,8 @@ import { put, PM, PM2 } from './props.js';
 const V3 = THREE.Vector3;
 // an arm whose closed fist sits at pos, wrapped round an axis (toward the index finger), forearm running toward 'elbow'
 export function arm(side, pos, axis, elbow, s = 1) {
-  const m = put('arm' + side, null, { cast: false }), y = new V3(...axis).normalize(), z = new V3(...elbow); z.addScaledVector(y, -z.dot(y)).normalize(); m.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new V3().crossVectors(y, z), y, z)); m.position.set(...pos); m.scale.setScalar(s); m.name = 'hand'; return m;
+  const m = put('arm' + side, null, { cast: false }), q = m.geometry.attributes.position; if (!m.geometry.userData.long) { m.geometry.userData.long = 1; for (let i = 0; i < q.count; i++) { const z = q.getZ(i); if (z > .2) q.setZ(i, z + (z - .2) * 1.5); } } // longer forearm, so its end stays out of the wide view
+  const y = new V3(...axis).normalize(), z = new V3(...elbow); z.addScaledVector(y, -z.dot(y)).normalize(); m.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new V3().crossVectors(y, z), y, z)); m.position.set(...pos); m.scale.setScalar(s); m.name = 'hand'; return m;
 }
 const ballG = new THREE.IcosahedronGeometry(.0214, 2), ballM = new THREE.MeshStandardMaterial({ color: 0xf0efe9, roughness: .38 });
 export function createView(rig, cam) {
@@ -38,12 +39,12 @@ export function createView(rig, cam) {
   const tmp = new V3(); V.hand = [0, 0, 0];
   const RT = new V3(.175, -.47, -.76), LT = new V3(-.2, -.71, -1.06);
   V.update = (dt, speed, pitch, yawRate, tall) => {
-    const R = tall ? RT : RP, L = tall ? LT : LP;
+    const R = tall ? RT : RP, L = tall ? LT : LP, w = tall ? Math.tan(tall * Math.PI / 360) / .781 : 1; // tall: the vertical view angle; hands keep their place on the screen
     V.run += (clamp((speed - 5.4) / 2, 0, 1) - V.run) * Math.min(1, dt * 7); V.bob += dt * speed * (2.05 - .45 * V.run); V.act = Math.max(0, V.act - dt * (V.tool === 1 ? 6 : 4)); const b = Math.min(1, speed / 4) * (1 + 1.5 * V.run), s = Math.sin(V.bob), c = Math.cos(V.bob * 2), k = Math.sin(V.act * Math.PI);
     V.lag = (V.lag || 0) + ((clamp(yawRate, -3, 3) * .02) - (V.lag || 0)) * Math.min(1, dt * 9);
-    right.position.set(R.x + s * .012 * b + V.lag, R.y + (V.tool ? 0 : .055) + c * .01 * b - k * (V.tool === 1 ? .13 : .1) - .03 * V.run, R.z - k * (V.tool === 0 ? .2 : V.tool === 2 ? .14 : .02) + s * .05 * V.run);
+    right.position.set(R.x * w + s * .012 * b + V.lag, R.y * w + (V.tool ? 0 : .055) + c * .01 * b - k * (V.tool === 1 ? .13 : .1) - .03 * V.run, R.z - k * (V.tool === 0 ? .2 : V.tool === 2 ? .14 : .02) + s * .05 * V.run);
     right.rotation.set((V.tool === 0 ? .1 - k * .5 : V.tool === 2 ? -k * .28 + .1 : .05) + .12 * V.run, .12, 0);
-    left.position.set(L.x + s * .012 * b + V.lag, L.y + c * .012 * b - k * .012 - .02 * V.run, L.z - s * .03 * V.run); left.rotation.set(.05 * c * V.run + (tall ? clamp(-pitch, 0, .7) : 0), .1, s * .03 * b); // upright, so you look down into the bucket
+    left.position.set(L.x * w + s * .012 * b + V.lag, L.y * w + c * .012 * b - k * .012 - .02 * V.run, L.z - s * .03 * V.run); left.rotation.set(.05 * c * V.run + (tall ? clamp(-pitch, 0, .7) : 0), .1, s * .03 * b); // upright, so you look down into the bucket
     for (const d of drums) d.rotation.x -= speed * dt / .165; low.position.y = c * .004 * b;
     if (V.tool >= 3) low.localToWorld(tmp.set((Math.random() - .5) * .7, .36, -1.45)); else left.localToWorld(tmp.set(0, .1, 0)); V.hand[0] = tmp.x; V.hand[1] = tmp.y; V.hand[2] = tmp.z;
   };

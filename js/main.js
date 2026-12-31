@@ -12,7 +12,7 @@ import { loadLocal, loadCloud, save, holdCloud, code, decode, keep } from './sav
 import { prog } from './props.js';
 
 const $ = id => document.getElementById(id), stage = $('stage'), money = v => '$' + (v < 100 && v % 1 ? v.toFixed(2) : Math.floor(v).toLocaleString('en-US'));
-const opt = Object.assign({ sens: 1, gfx: 'auto', sound: 1 }, (() => { try { return JSON.parse(localStorage.getItem('range-picker-options')) || {}; } catch { return {}; } })()), keepOpt = () => { try { localStorage.setItem('range-picker-options', JSON.stringify(opt)); } catch { } };
+const opt = Object.assign({ view: 'wide', sens: 1, gfx: 'auto', sound: 1 }, (() => { try { return JSON.parse(localStorage.getItem('range-picker-options')) || {}; } catch { return {}; } })()), keepOpt = () => { try { localStorage.setItem('range-picker-options', JSON.stringify(opt)); } catch { } };
 const DROP = { x: DISP.x, z: DISP.z - 1.5 };
 
 // ---------- engine
@@ -51,14 +51,13 @@ G.gear = gear;
 // ---------- money and messages
 let gainAcc = 0, gainT = 0;
 function earn(v, quiet) { S.cash += v; S.stats.earned += v; gainAcc += v; gainT = .25; if (!quiet) sfx.cash(); }
-function toast(t, hot, ms = 2600) { const T = $('toasts'), d = document.createElement('div'); if (T.lastChild?.textContent === t) return; d.textContent = t; if (hot) d.className = 'hot'; T.append(d); while (T.children.length > 2) T.firstChild.remove(); setTimeout(() => d.remove(), Math.max(ms, 1200 + t.length * 45)); }
-// a club chit: what was sold or dropped off, with the total written large
-let chitT = 0;
-function chit(head, rows, label, total) {
-  const c = $('chit'), el = (t, x) => { const e = document.createElement(t); e.textContent = x; return e; }, dl = el('dl', ''); for (const [a, b] of rows) { const r = el('div', ''); r.append(el('dt', a), el('dd', b)); dl.append(r); }
-  const tot = el('p', ''); tot.append(el('span', label), el('b', total)); c.replaceChildren(el('h2', head), ...(rows.length ? [dl] : []), tot); c.hidden = false; c.style.animation = 'none'; void c.offsetWidth; c.style.animation = ''; clearTimeout(chitT); chitT = setTimeout(() => { c.hidden = true; }, rows.length ? 4600 : 2200);
+// Small see-through notes at the top right that fade away by themselves. Kinds: tip, info, find, sale, party, alert.
+function note(kind, t, total, ms) {
+  const N = $('notes'), l = N.lastElementChild; if (l && l.dataset.t === t && !total) return; const d = document.createElement('div'); d.className = 'note ' + kind; d.dataset.t = t; d.textContent = t; if (total) { const b = document.createElement('b'); b.textContent = total; d.append(b); }
+  N.append(d); while (N.children.length > 3) N.firstElementChild.remove(); setTimeout(() => { d.classList.add('out'); setTimeout(() => d.remove(), 450); }, ms || 1900 + t.length * 38);
 }
-G.earn = earn; G.toast = toast; G.chit = chit;
+const toast = (t, kind = 'info', ms) => note(kind, t, '', ms);
+G.earn = earn; G.toast = toast; G.note = note;
 
 // ---------- golfers
 const pool = []; const teeG = sph(.0215, 10, 8), teeM = new THREE.MeshLambertMaterial({ color: 0xf6f6f0 });
@@ -87,7 +86,7 @@ function golferUpdate(g, dt) {
     if (g.wait > 1.4) {
       const want = [20, 30, 30, 40], n = Math.min(pick(want), Math.floor(S.stock / 20) * 20 || 0);
       if (n >= 20) { S.stock -= n; g.left = n; const v = Math.round(n * K.ball * (G.ext.pay || 1) * 4) / 4; earn(v); S.stats.golfers++; W.setStock(S.stock / K.dispCap); go(g, 'golf'); }
-      else if (g.wait > 40) { S.stats.lost++; if (lostT <= 0) { lostT = 30; toast('Golfers are leaving. The dispenser is empty.'); sfx.no(); } g.left = 0; go(g, 'gone'); }
+      else if (g.wait > 40) { S.stats.lost++; if (lostT <= 0) { lostT = 30; toast('Golfers are leaving. The dispenser is empty.', 'alert'); sfx.no(); } g.left = 0; go(g, 'gone'); }
     }
   } else if (g.st === 'golf') {
     if (g.eats && K.bar && (g.snack -= dt * (G.ext.eat || 1)) <= 0) snack(g);
@@ -98,7 +97,7 @@ function golferUpdate(g, dt) {
       const aim = cart ? { x: P.x, z: P.z, p: .6 } : target(g);
       const [i, q, sp] = B.hit(bayX(g.bay) + .35, g.y + .09, .95, g.skill, W.len, aim, g.loose); sfx.hit(Math.hypot(P.x - g.x, P.z)); G.ext.onHit?.(i, g, q, sp);
     }
-    if (t > 3.3) { if (g.left <= 0 || (G.ext.closed && G.ext.closed())) { S.stock = Math.min(K.dispCap, S.stock + Math.max(0, g.left)); setGolf(p, false); p.tee.visible = false; if (g.bay < 0) { const v = LESSON[K.pro]; earn(v); S.lessons = (S.lessons || 0) + 1; toast(`Lesson finished, $${v}`, false, 2200); } go(g, 'gone'); } else { g.swing = -rand(2.6, 7.6) / (G.ext.pace || 1); g.hit = false; } }
+    if (t > 3.3) { if (g.left <= 0 || (G.ext.closed && G.ext.closed())) { S.stock = Math.min(K.dispCap, S.stock + Math.max(0, g.left)); setGolf(p, false); p.tee.visible = false; if (g.bay < 0) { const v = LESSON[K.pro]; earn(v); S.lessons = (S.lessons || 0) + 1; note('sale', 'Lesson finished', `$${v}`); } go(g, 'gone'); } else { g.swing = -rand(2.6, 7.6) / (G.ext.pace || 1); g.hit = false; } }
   }
 }
 function go(g, then) {
@@ -118,7 +117,7 @@ function target(g) {
 // something from the bar; the menu grows with each upgrade
 function snack(g) {
   g.snack = rand(26, 62); const lv = K.bar, late = S.hour > 16.5; if (!lv) return; let tot = 0; const party = G.ext.eat > 1, w = MENU.map(([n, v, l]) => { const k = l > lv ? 0 : n === 'Party platter' ? party ? .8 : .08 : /beer/i.test(n) ? late ? 2.4 : .7 : l === lv ? 1.5 : 1; tot += k; return k; });
-  let r = Math.random() * tot, i = 0; while (i < w.length - 1 && (r -= w[i]) > 0) i++; const [n, v] = MENU[i]; earn(v, true); S.food = (S.food || 0) + v; if (Math.hypot(P.x - g.x, P.z - g.z) < 24) sfx.till(); if (!S.fed) { S.fed = 1; hint(`First sale at the bar: ${n.toLowerCase()}, $${v}. Not everyone buys, but it adds up.`, 6); } else if (v > 40) toast(`${n} for one of the sofas, $${v}`, false, 2000);
+  let r = Math.random() * tot, i = 0; while (i < w.length - 1 && (r -= w[i]) > 0) i++; const [n, v] = MENU[i]; earn(v, true); S.food = (S.food || 0) + v; if (Math.hypot(P.x - g.x, P.z - g.z) < 24) sfx.till(); if (!S.fed) { S.fed = 1; hint(`First sale at the bar: ${n.toLowerCase()}, $${v}. Not everyone buys, but it adds up.`, 6); } else if (v > 40) note('sale', `${n} for one of the sofas`, `$${v}`);
 }
 let arr = 2, lostT = 0, lesT = 4;
 function golfers(dt) {
@@ -134,7 +133,7 @@ const px = B.px;
 function canTake() { return S.carry < G.cap(); }
 G.cap = () => G.mode === 'cart' ? G.ext.cartCap : K.cap;
 function take(i) {
-  if (B.type[i]) { const t = B.type[i] - 1; S.bag.push(t); const first = !S.album[t]; S.album[t] = (S.album[t] || 0) + 1; sfx.special(); toast(`${SPECIALS[t].n}, worth ${money(SPECIALS[t].v)}${first ? '. New in your album!' : ''}`, true); }
+  if (B.type[i]) { const t = B.type[i] - 1; S.bag.push(t); const first = !S.album[t]; S.album[t] = (S.album[t] || 0) + 1; sfx.special(); note('find', first ? `${SPECIALS[t].n}, new in your album!` : SPECIALS[t].n, `Worth ${money(SPECIALS[t].v)}`); }
   else { S.carry++; S.stats.balls++; fillDirty = true; }
   B.grab(i);
 }
@@ -149,39 +148,37 @@ function collect(dt) {
     for (let i = 0; i < st.length; i++) if (st[i] === REST || st[i] === ROLL) { const dx = px[i * 3] - P.x, dz = px[i * 3 + 2] - P.z, d = Math.hypot(dx, dz); if (d > T.reach) continue; const f = (-dx * s - dz * c) / (d + .01); if (f < -.2 && d > .7) continue; if (!B.type[i] && full) { missed = true; continue; } best.push([d - f * .3, i]); }
     if (best.length) { best.sort((a, b) => a[0] - b[0]); for (let k = 0; k < Math.min(T.n, best.length); k++) { if (!B.type[best[k][1]] && !canTake()) break; take(best[k][1]); } pickT = T.gap; V.kick(); sfx.pick(); }
   }
-  if (missed && fullT <= 0) { fullT = 4; toast(G.mode === 'cart' ? 'The baskets are full. Unload them.' : 'Full. Take these to the dispenser.'); sfx.no(); }
+  if (missed && fullT <= 0) { fullT = 4; toast(G.mode === 'cart' ? 'The baskets are full. Unload them.' : 'Full. Take these to the dispenser.', 'alert'); sfx.no(); }
 }
 function near(o, r) { return Math.hypot(P.x - o.x, P.z - o.z) < r; }
 function deposit(dt) {
   if (S.carry > 0 && near(DROP, G.mode === 'cart' ? 4.6 : 2.3)) {
-    if (S.stock >= K.dispCap) { if (fullT <= 0) { fullT = 4; toast('The dispenser is full right now.'); } }
-    else { const n = Math.min(S.carry, K.dispCap - S.stock); S.carry -= n; S.stock += n; fillDirty = true; W.setStock(S.stock / K.dispCap); G.pour(n, [DISP.x, 1.35, DISP.z - .85]); if (n > 4) chit('Into the dispenser', [], S.stock >= K.dispCap ? 'Now full' : `Now holds ${S.stock.toLocaleString('en-US')}`, `${n.toLocaleString('en-US')} balls`); if (S.tut === 1) S.tut = 2; }
+    if (S.stock >= K.dispCap) { if (fullT <= 0) { fullT = 4; toast('The dispenser is full right now.', 'alert'); } }
+    else { const n = Math.min(S.carry, K.dispCap - S.stock); S.carry -= n; S.stock += n; fillDirty = true; W.setStock(S.stock / K.dispCap); G.pour(n, [DISP.x, 1.35, DISP.z - .85]); if (n > 4) note('info', S.stock >= K.dispCap ? 'Into the dispenser, now full' : 'Into the dispenser', `${n.toLocaleString('en-US')} balls`); if (S.tut === 1) S.tut = 2; }
   }
   if (S.bag.length && near(BIN, G.mode === 'cart' ? 5 : 2.8)) { // every used ball at once
-    const n = S.bag.length, k = {}, by = G.ext.sell || 1; let sum = 0; for (const t of S.bag) { k[t] = (k[t] || 0) + 1; sum += SPECIALS[t].v * by; } S.bag.length = 0; earn(sum); G.pour(n, [BIN.x, 1.05, BIN.z]);
-    const l = Object.entries(k).map(([t, c]) => [SPECIALS[t].n, c, c * SPECIALS[t].v * by]).sort((a, b) => b[2] - a[2]), more = l.splice(4); if (more.length) l.push(['', more.reduce((a, x) => a + x[1], 0), more.reduce((a, x) => a + x[2], 0)]);
-    chit(n > 1 ? `${n} used balls sold` : 'Used ball sold', l.map(([t, c, v]) => [!t ? `${c} more` : c > 1 ? `${c} × ${t}` : t, money(v)]), 'Total', money(sum));
+    const n = S.bag.length, by = G.ext.sell || 1; let sum = 0; for (const t of S.bag) sum += SPECIALS[t].v * by; S.bag.length = 0; earn(sum); G.pour(n, [BIN.x, 1.05, BIN.z]); note('sale', n > 1 ? `${n} used balls sold` : 'Used ball sold', money(sum), 4200);
   }
 }
 // everything lands within half a second, however much it is
 G.pour = (n, to) => { const m = Math.min(26, n); for (let i = 0; i < m; i++) setTimeout(() => { B.toss(V.hand, to); if (i % 3 === 0) sfx.drop(); }, i * 14); };
 B.onPlayer = sp => {
-  if (G.mode === 'cart') { sfx.clank(); P.shake = .25; if (Math.random() < .5) { earn(1, true); toast('Clank! The golfers cheer. $1 tip.', false, 1600); } return; }
-  sfx.bonk(); P.shake = 1; $('flash').animate([{ opacity: .55 }, { opacity: 0 }], 350); const n = Math.min(S.carry, 4); S.carry -= n; fillDirty = true; for (let i = 0; i < n; i++) B.place(P.x + rand(-1.6, 1.6), P.z + rand(-1.6, 1.6)); toast(n ? `Ouch! You dropped ${n} balls.` : 'Ouch! Watch for flying balls.');
+  if (G.mode === 'cart') { sfx.clank(); P.shake = .25; if (Math.random() < .5) { earn(1, true); toast('Clank! The golfers cheer. $1 tip.', 'sale'); } return; }
+  sfx.bonk(); P.shake = 1; $('flash').animate([{ opacity: .55 }, { opacity: 0 }], 350); const n = Math.min(S.carry, 4); S.carry -= n; fillDirty = true; for (let i = 0; i < n; i++) B.place(P.x + rand(-1.6, 1.6), P.z + rand(-1.6, 1.6)); toast(n ? `Ouch! You dropped ${n} balls.` : 'Ouch! Watch for flying balls.', 'alert');
 };
 function strays(dt) {
   strayT -= dt; if (strayT > 0) return; strayT = rand(20, 34) / (1 + .45 * K.course); let n = 0; for (let i = 0; i < B.st.length; i++) if (B.st[i] && B.type[i]) n++; if (n > 11) return;
-  B.stray(K.course, 40 + K.skill * 160); toast('“Fore!” A shank from the course next door.'); if (!S.seenStray) { S.seenStray = 1; hint('Strays sparkle near the right fence. Sell them in the wooden USED BALLS box by the shop.', 9); }
+  B.stray(K.course, 40 + K.skill * 160); toast('“Fore!” A shank from the course next door.'); if (!S.seenStray) { S.seenStray = 1; hint('Strays sparkle near the right fence. Sell them at the USED BALLS box by the shop.', 8); }
 }
 
 // ---------- hints
-let hintT = 0, hintTxt = '';
-function hint(t, s = 6) { hintTxt = t; hintT = s; }
+function hint(t, s = 6) { if (t) note('tip', t, '', s * 1000); else $('notes').replaceChildren(); }
 G.hint = hint;
-const TUT = ['Walk up to balls to pick them up. Most of them gather in the painted circles.', 'Now follow the marker and drop them at the dispenser.', 'Golfers pay for every bucket you stock. Open the shop and buy a Bucket.'];
-function hints(dt) {
-  hintT -= dt; let t = hintT > 0 ? hintTxt : ''; if (S.tut === 0 && S.carry >= 8) S.tut = 1; if (S.tut === 2 && Object.keys(S.up).length) S.tut = 3;
-  if (S.tut < 3 && (S.tut < 2 || S.cash >= 20)) t = TUT[S.tut]; if ($('hint').textContent !== t) $('hint').textContent = t;
+const TUT = ['Walk over balls to pick them up. Most gather in the painted circles.', 'Follow the marker and drop them at the dispenser.', 'Golfers pay for what you stock. Open the shop and buy a Bucket.'];
+let tutT = 0, tutN = -1;
+function hints(dt) { // the first steps: shown for a while, and again now and then until done
+  if (S.tut === 0 && S.carry >= 8) S.tut = 1; if (S.tut === 2 && Object.keys(S.up).length) S.tut = 3; if (S.tut > 2) return;
+  if (tutN !== S.tut) { tutN = S.tut; tutT = 0; } if ((tutT -= dt) <= 0 && (S.tut < 2 || S.cash >= 20)) { tutT = 26; hint(TUT[S.tut], 9); }
 }
 
 // ---------- on-screen display
@@ -232,7 +229,7 @@ const loc = e => [e.clientX - vl, e.clientY], coarse = matchMedia('(pointer:coar
 function resize() {
   // upright on phones and as a tall window on computers; a phone held sideways gets the wide layout
   const w = innerWidth, h = innerHeight; vh = h; vw = w > h && !coarse.matches ? Math.min(w, Math.round(h * .6)) : w; vl = (w - vw) >> 1; tall = vh > vw * 1.05; G.tall = tall; stage.style.left = vl + 'px'; stage.style.width = vw + 'px'; stage.style.height = vh + 'px';
-  renderer.setPixelRatio(Q.pr); renderer.setSize(vw, vh, false); cam.aspect = vw / vh; P.fov = tall ? 76 : vw / vh > 1.3 ? 58 : 68; cam.fov = P.fov + (G.mode === 'cart' ? tall ? 2 : 6 : K.tool >= 3 ? tall ? 3 : 7 : 0); cam.updateProjectionMatrix(); joyHome(); const ld = $('load'), at = $(tall ? 'hud' : 'tl'); if (ld.parentNode !== at) tall ? at.append(ld) : at.insertBefore(ld, $('clock'));
+  renderer.setPixelRatio(Q.pr); renderer.setSize(vw, vh, false); cam.aspect = vw / vh; P.fov = tall ? { close: 82, wide: 98, max: 110 }[opt.view] || 98 : vw / vh > 1.3 ? { close: 56, wide: 64, max: 72 }[opt.view] || 64 : 76; cam.fov = P.fov + (G.mode === 'cart' ? tall ? 2 : 6 : K.tool >= 3 ? tall ? 3 : 7 : 0); cam.updateProjectionMatrix(); joyHome(); const ld = $('load'), at = $(tall ? 'hud' : 'tl'); if (ld.parentNode !== at) tall ? at.append(ld) : at.insertBefore(ld, $('clock'));
 }
 const Q = { pr: Math.min(devicePixelRatio || 1, 2), t: 0, n: 0, lvl: 0 };
 const J = $('joy'), jh = J.firstElementChild; function joyHome() { J.style.left = tall ? '26px' : 'calc(var(--sl) + 16px)'; J.style.top = vh - (tall ? 176 : 146) + 'px'; J.style.bottom = 'auto'; J.style.opacity = .55; jh.style.transform = ''; }
@@ -278,8 +275,8 @@ function walk(dt) {
   const sx = P.jt ? ix * .45 : ix, tx = (sx * c + iy * s) * sp, tz = (-sx * s + iy * c) * sp, a = Math.min(1, dt * (run ? 5 : 9)); P.vx += (tx - P.vx) * a; P.vz += (tz - P.vz) * a; P.x += P.vx * dt; P.z += P.vz * dt; collide(P.r);
   P.sp = Math.hypot(P.vx, P.vz); stepT += P.sp * dt; if (stepT > (run ? 2.1 : 1.5)) { stepT = 0; sfx.step(run); }
   P.y = P.z > -4.6 ? 0 : groundY(P.x, P.z); const yr = (P.yaw - yaw0) / Math.max(dt, .001); yaw0 = P.yaw; P.rf = lerp(P.rf || 0, run && P.sp > K.speed ? 1 : 0, Math.min(1, dt * 5)); setWind(P.rf);
-  rig.position.set(P.x, P.y, P.z); rig.rotation.y = P.yaw; V.update(dt, P.sp, P.pitch, yr, tall); const f = P.fov + (heavy ? tall ? K.tool > 3 ? 9 : 3 : 7 : 0) + P.rf * (tall ? 8 : heavy ? 9 : 10); if (Math.abs(f - cam.fov) > .05) { cam.fov = f; cam.updateProjectionMatrix(); }
-  const st = Math.min(1, P.sp / 4); neck.position.set(Math.sin(V.bob) * .012 * st, 1.66 + Math.sin(V.bob * 2) * (.02 + .026 * P.rf) * st - .02 * P.rf + (tall && K.tool > 3 ? .1 : 0), tall && K.tool > 3 ? .2 : 0); neck.rotation.set(0, 0, 0); cam.rotation.set(P.pitch, 0, 0); P.roll = Math.sin(V.bob) * .006 * P.rf;
+  rig.position.set(P.x, P.y, P.z); rig.rotation.y = P.yaw; V.update(dt, P.sp, P.pitch, yr, tall && P.fov); const f = P.fov + (heavy ? tall ? 3 : 7 : 0) + P.rf * (tall ? 8 : heavy ? 9 : 10); if (Math.abs(f - cam.fov) > .05) { cam.fov = f; cam.updateProjectionMatrix(); }
+  const st = Math.min(1, P.sp / 4); neck.position.set(Math.sin(V.bob) * .012 * st, 1.66 + Math.sin(V.bob * 2) * (.02 + .026 * P.rf) * st - .02 * P.rf, 0); neck.rotation.set(0, 0, 0); cam.rotation.set(P.pitch, 0, 0); P.roll = Math.sin(V.bob) * .006 * P.rf;
 }
 G.hud = () => { hud(); runHud(); marker(); };
 function runHud() { const b = $('run'), on = G.mode === 'walk'; b.hidden = !on; $('acts').classList.toggle('solo', !on); if (!on) return; const v = Math.round(G.stam * 100); if (v !== ring) { ring = v; $('stam').style.strokeDasharray = `${v} 100`; $('stam').style.opacity = v ? 1 : 0; } b.classList.toggle('on', G.run && !winded); b.classList.toggle('out', winded); $('vig').classList.toggle('tired', winded); }
@@ -337,7 +334,7 @@ function settings(msg) {
   const el = (t, x, c) => { const e = document.createElement(t); if (x) e.textContent = x; if (c) e.className = c; return e; }, sh = $('sheet'), row = (t, d, ...r) => { const o = el('div', '', 'row'), k = el('div'); k.append(el('h2', t)); if (d) k.append(el('p', d)); o.append(k, ...r); return o; };
   const seg = (key, l) => { const o = el('div', '', 'seg'); for (const [v, t] of l) { const b = el('button', t, opt[key] === v ? 'on' : ''); b.onclick = () => { opt[key] = v; keepOpt(); applyOpt(); for (const c of o.children) c.className = c === b ? 'on' : ''; }; o.append(b); } return o; }, bt = (t, f, c = '') => { const b = el('button', t, 'btn ' + c); b.onclick = () => f(b); return b; };
   const hd = el('header'), x = $('bClose').cloneNode(true); x.id = 'sClose'; x.onclick = () => { sh.hidden = true; }; hd.append(el('h1', 'Settings'), x); const tx = el('textarea'); tx.placeholder = 'Paste a save code here'; tx.hidden = true; tx.setAttribute('aria-label', 'Save code'); let sure = false;
-  sh.replaceChildren(hd, row('Sound', '', seg('sound', [[1, 'On'], [0, 'Off']])), row('Look speed', 'How fast the view turns with your thumb', seg('sens', [[.7, 'Slow'], [1, 'Normal'], [1.45, 'Fast']])), row('Graphics', 'Auto lowers detail if your phone slows down', seg('gfx', [['auto', 'Auto'], ['high', 'High'], ['low', 'Low']])),
+  sh.replaceChildren(hd, row('Sound', '', seg('sound', [[1, 'On'], [0, 'Off']])), row('Look speed', 'How fast the view turns with your thumb', seg('sens', [[.7, 'Slow'], [1, 'Normal'], [1.45, 'Fast']])), row('View', 'How much of the range you see at once', seg('view', [['close', 'Close'], ['wide', 'Wide'], ['max', 'Widest']])), row('Graphics', 'Auto lowers detail if your phone slows down', seg('gfx', [['auto', 'Auto'], ['high', 'High'], ['low', 'Low']])),
     row('Move your progress', msg || 'Copy a code here, then paste it on another phone or browser', bt('Copy code', async b => { const c = code(snapshot()); try { await navigator.clipboard.writeText(c); b.textContent = 'Copied'; } catch { tx.hidden = false; tx.value = c; tx.select(); b.textContent = 'Copy the text below'; } }), bt('Paste code', b => { if (tx.hidden || !tx.value.trim()) { tx.hidden = false; tx.value = ''; tx.focus(); b.textContent = 'Load it'; b.classList.add('on'); return; } const d = decode(tx.value); if (!d) { settings('That code did not work. Copy the whole code and try again.'); return; } if (G.mode === 'cart') G.ext.leave(); hideSelf(false); setup(d); save(snapshot(), true); hideSelf(true); $('mtext').textContent = line(); setPlay('Continue'); settings('Progress loaded.'); })), tx,
     row('Start over', 'Erases everything you have earned', bt('Erase progress', b => { if (!sure) { sure = true; b.textContent = 'Tap again to erase'; return; } if (G.mode === 'cart') G.ext.leave(); hideSelf(false); setup(null); save(snapshot(), true); showMenu(false); })));
   sh.hidden = false;
@@ -355,6 +352,6 @@ async function boot() {
   try { hot?.snapshot(() => (ready && playing && save(snapshot(), true), {})); } catch { }
   const c = await cloud; if (c && (!data || c.t > (data.t || 0) + 1000)) { if (!playing || S.stats.earned < 60) { const m = !playing; if (m) hideSelf(false); setup(c); if (m) { hideSelf(true); $('mtext').textContent = line(); setPlay('Continue'); } } else holdCloud(); }
 }
-if (top && 'serviceWorker' in navigator && location.protocol === 'https:' || location.search === '?sw') navigator.serviceWorker?.register(new URL('../sw.js', import.meta.url)).catch(() => { });
+if (top && 'serviceWorker' in navigator && location.protocol === 'https:' || location.search === '?sw') { const w = navigator.serviceWorker, had = w?.controller; w?.addEventListener('controllerchange', () => { if (had && !playing) location.reload(); }); w?.register(new URL('../sw.js', import.meta.url)).then(r => r.update()).catch(() => { }); } // a new version shows at once if the menu is still open
 boot().catch(e => { console.error(e); setPlay('This device could not start the 3D view'); });
 requestAnimationFrame(frame);
