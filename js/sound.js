@@ -1,5 +1,5 @@
 // All sound is made on the fly: no audio files.
-let ac, master, noiseB, motor, amb; export const snd = { on: true };
+let ac, master, noiseB, motor, amb, wind; export const snd = { on: true };
 export function unlock() {
   if (ac) { if (ac.state !== 'running') ac.resume(); return; }
   const A = window.AudioContext || window.webkitAudioContext; if (!A) return;
@@ -20,6 +20,7 @@ export const sfx = {
   pick() { tone(1500 + Math.random() * 500, .09, .035, 'triangle', 900); hiss(3800, 3, .06, .025); },
   drop() { tone(1200 + Math.random() * 900, .06, .03, 'triangle', 700); hiss(3000, 2, .09, .03); },
   cash() { tone(1180, .1, .09, 'sine'); tone(1760, .1, .22, 'sine', 0, .07); },
+  till() { tone(1560, .045, .07, 'sine'); tone(2090, .04, .12, 'sine', 0, .06); },
   buy() { [660, 880, 1320].forEach((f, i) => tone(f, .1, .18, 'triangle', 0, i * .07)); },
   special() { [1046, 1318, 1568, 2093].forEach((f, i) => tone(f, .08, .25, 'sine', 0, i * .06)); },
   no() { tone(190, .12, .14, 'square', 140); },
@@ -31,5 +32,8 @@ export const sfx = {
 export function setMotor(v) {
   if (!ac) return; if (!motor) { const o = ac.createOscillator(), o2 = ac.createOscillator(), g = ac.createGain(), f = ac.createBiquadFilter(); o.type = 'sawtooth'; o2.type = 'triangle'; f.type = 'lowpass'; f.frequency.value = 500; g.gain.value = 0; o.connect(f); o2.connect(f); f.connect(g).connect(master); o.start(); o2.start(); motor = { o, o2, g }; }
   const t = ac.currentTime; motor.g.gain.setTargetAtTime(v < 0 ? 0 : .03 + v * .035, t, .1); motor.o.frequency.setTargetAtTime(48 + Math.max(0, v) * 70, t, .1); motor.o2.frequency.setTargetAtTime(97 + Math.max(0, v) * 150, t, .1);
+}
+let windV = 0; export function setWind(v) { // air rushing past while running
+  v = Math.round(v * 20) / 20; if (!ac || v === windV) return; windV = v; if (!wind) { const n = ac.createBufferSource(), f = ac.createBiquadFilter(); wind = ac.createGain(); n.buffer = noiseB; n.loop = true; f.type = 'bandpass'; f.frequency.value = 620; f.Q.value = .6; wind.gain.value = 0; n.connect(f).connect(wind).connect(master); n.start(); } wind.gain.setTargetAtTime(v * .05, ac.currentTime, .12);
 }
 export function puff(v) { if (!ac || ac.state !== 'running') return; const t = ac.currentTime, n = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); n.buffer = noiseB; f.type = 'bandpass'; f.frequency.value = 1100; f.Q.value = .9; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.05 * v, t + .12); g.gain.linearRampToValueAtTime(0, t + .38); n.connect(f).connect(g).connect(master); n.start(t, Math.random()); n.stop(t + .4); }

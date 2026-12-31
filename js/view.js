@@ -36,12 +36,14 @@ export function createView(rig, cam) {
   V.setFill = f => { if (fillOf) fillOf.count = f > 0 ? Math.max(1, Math.round(clamp(f, 0, 1) * fillMax)) : 0; };
   V.kick = () => { V.act = 1; };
   const tmp = new V3(); V.hand = [0, 0, 0];
-  V.update = (dt, speed, pitch, yawRate) => {
+  const RT = new V3(.175, -.47, -.76), LT = new V3(-.2, -.71, -1.06);
+  V.update = (dt, speed, pitch, yawRate, tall) => {
+    const R = tall ? RT : RP, L = tall ? LT : LP;
     V.run += (clamp((speed - 5.4) / 2, 0, 1) - V.run) * Math.min(1, dt * 7); V.bob += dt * speed * (2.05 - .45 * V.run); V.act = Math.max(0, V.act - dt * (V.tool === 1 ? 6 : 4)); const b = Math.min(1, speed / 4) * (1 + 1.5 * V.run), s = Math.sin(V.bob), c = Math.cos(V.bob * 2), k = Math.sin(V.act * Math.PI);
     V.lag = (V.lag || 0) + ((clamp(yawRate, -3, 3) * .02) - (V.lag || 0)) * Math.min(1, dt * 9);
-    right.position.set(RP.x + s * .012 * b + V.lag, RP.y + (V.tool ? 0 : .055) + c * .01 * b - k * (V.tool === 1 ? .13 : .1) - .03 * V.run, RP.z - k * (V.tool === 0 ? .2 : V.tool === 2 ? .14 : .02) + s * .05 * V.run);
+    right.position.set(R.x + s * .012 * b + V.lag, R.y + (V.tool ? 0 : .055) + c * .01 * b - k * (V.tool === 1 ? .13 : .1) - .03 * V.run, R.z - k * (V.tool === 0 ? .2 : V.tool === 2 ? .14 : .02) + s * .05 * V.run);
     right.rotation.set((V.tool === 0 ? .1 - k * .5 : V.tool === 2 ? -k * .28 + .1 : .05) + .12 * V.run, .12, 0);
-    left.position.set(LP.x + s * .012 * b + V.lag, LP.y + c * .012 * b - k * .012 - .02 * V.run, LP.z - s * .03 * V.run); left.rotation.set(.05 * c * V.run, .1, s * .03 * b);
+    left.position.set(L.x + s * .012 * b + V.lag, L.y + c * .012 * b - k * .012 - .02 * V.run, L.z - s * .03 * V.run); left.rotation.set(.05 * c * V.run + (tall ? clamp(-pitch, 0, .7) : 0), .1, s * .03 * b); // upright, so you look down into the bucket
     for (const d of drums) d.rotation.x -= speed * dt / .165; low.position.y = c * .004 * b;
     if (V.tool >= 3) low.localToWorld(tmp.set((Math.random() - .5) * .7, .36, -1.45)); else left.localToWorld(tmp.set(0, .1, 0)); V.hand[0] = tmp.x; V.hand[1] = tmp.y; V.hand[2] = tmp.z;
   };

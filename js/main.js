@@ -1,11 +1,12 @@
 import * as THREE from './three.js';
 import { clamp, lerp, rand, pick, smooth, sph } from './gfx.js';
-import { createWorld, groundY, LEFT, BAY0, BAYW, DISP, BIN } from './world.js';
+import { createWorld, groundY, LEFT, BAY0, BAYW, DISP, BIN, AREAS, BARS } from './world.js';
 import { createBalls, SPECIALS, REST, FLY, ROLL } from './balls.js';
 import { makePerson, walkPose, standPose, setGolf, swingPose, CONTACT, STRIDE, crowd, drawPeople } from './people.js';
 import { createView } from './view.js';
-import { SHOP, TOOLS, calc } from './data.js';
-import { sfx, unlock, setSound, snd, pause, setMotor, puff } from './sound.js';
+import { SHOP, TOOLS, MENU, LESSON, calc } from './data.js';
+import { createStreaks } from './fx.js';
+import { sfx, unlock, setSound, snd, pause, setMotor, setWind, puff } from './sound.js';
 import { install } from './extras.js';
 import { loadLocal, loadCloud, save, holdCloud, code, decode, keep } from './save.js';
 import { prog } from './props.js';
@@ -19,24 +20,25 @@ const renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: true, powe
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.02; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
 const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(56, 2, .07, 4000), rig = new THREE.Group(), neck = new THREE.Group();
 scene.add(rig, crowd.group); rig.add(neck); neck.add(cam); neck.position.y = 1.66;
-const W = createWorld(scene, renderer), B = createBalls(scene, W), V = createView(rig, cam);
+const W = createWorld(scene, renderer), B = createBalls(scene, W), V = createView(rig, cam), streaks = createStreaks(scene);
 
 // ---------- state
-const fresh = () => ({ v: 1, cash: 10, up: {}, stock: 90, field: 95, carry: 0, bag: [], album: {}, tut: 0, day: 1, hour: 9, stats: { balls: 0, earned: 0, golfers: 0, lost: 0 }, x: -17.5, z: -5, yaw: 0 });
+const fresh = () => ({ v: 1, r3: 1, cash: 10, up: {}, stock: 260, field: 1250, carry: 0, bag: [], album: {}, tut: 0, day: 1, hour: 9, stats: { balls: 0, earned: 0, golfers: 0, lost: 0 }, x: -17.5, z: -5, yaw: 0 });
 let S = fresh(), K = calc(S.up), playing = false, ready = false;
 const P = { x: 0, y: 0, z: 0, yaw: 0, pitch: -.12, h: 1.8, r: .38, sp: 0, vx: 0, vz: 0, shake: 0, fov: 56 };
+P.rest = () => vh > vw ? -.44 : -.2; // how far down you look by default, so the balls at your feet are in view
 B.player = P;
 const G = { S: () => S, K: () => K, P, W, B, V, scene, rig, cam, neck, golfers: [], hooks: { update: [], build: [], start: [], save: [] }, mode: 'walk', ext: {}, opt, stam: 1, run: false };
 window.__g = G;
 
 function setup(st) {
   S = Object.assign(fresh(), st); S.stats = Object.assign(fresh().stats, S.stats); K = calc(S.up);
+  if (st && !st.r3) { S.field = Math.max(S.field, 1250 + 600 * K.land); S.stock = Math.max(S.stock, Math.min(K.dispCap, 260)); } // saves from before the big ball delivery
   B.clear(); for (const g of G.golfers) scene.remove(g.p.g); G.golfers.length = 0;
   W.build(K); W.setStock(S.stock / K.dispCap); gear();
-  for (let i = 0; i < S.field; i++) { const a = Math.pow(Math.random(), 1.25); B.place(clamp((LEFT + W.right) / 2 + rand(-1, 1) * (8 + a * 24), LEFT + 1, W.right - 1), -(5 + a * (W.len * .62))); }
-  if (!st) for (let i = 0; i < 14; i++) B.place(S.x + rand(-3, 3.5), S.z - rand(2, 9));
-  Object.assign(P, { x: S.x, z: S.z, yaw: S.yaw, pitch: -.14 });
-  for (let i = 0; i < K.bays; i++) if (Math.random() < .8) spawn(i, true);
+  B.gather = K.greens; B.scatter(Math.min(S.field, 6000)); if (!st) for (let i = 0; i < 60; i++) B.place(S.x + rand(-2.6, 3.4), S.z - rand(1.6, 12));
+  Object.assign(P, { x: S.x, z: S.z, yaw: S.yaw, pitch: P.rest() });
+  for (let i = 0; i < K.bays; i++) if (Math.random() < .88) spawn(i, true);
   for (const f of G.hooks.start) f();
   hud(true);
 }
@@ -49,17 +51,26 @@ G.gear = gear;
 // ---------- money and messages
 let gainAcc = 0, gainT = 0;
 function earn(v, quiet) { S.cash += v; S.stats.earned += v; gainAcc += v; gainT = .25; if (!quiet) sfx.cash(); }
-function toast(t, hot, ms = 2600) { const d = document.createElement('div'); d.textContent = t; if (hot) d.className = 'hot'; const T = $('toasts'); T.append(d); while (T.children.length > 2) T.firstChild.remove(); setTimeout(() => d.remove(), ms); }
-G.earn = earn; G.toast = toast;
+function toast(t, hot, ms = 2600) { const T = $('toasts'), d = document.createElement('div'); if (T.lastChild?.textContent === t) return; d.textContent = t; if (hot) d.className = 'hot'; T.append(d); while (T.children.length > 2) T.firstChild.remove(); setTimeout(() => d.remove(), Math.max(ms, 1200 + t.length * 45)); }
+// a club chit: what was sold or dropped off, with the total written large
+let chitT = 0;
+function chit(head, rows, label, total) {
+  const c = $('chit'), el = (t, x) => { const e = document.createElement(t); e.textContent = x; return e; }, dl = el('dl', ''); for (const [a, b] of rows) { const r = el('div', ''); r.append(el('dt', a), el('dd', b)); dl.append(r); }
+  const tot = el('p', ''); tot.append(el('span', label), el('b', total)); c.replaceChildren(el('h2', head), ...(rows.length ? [dl] : []), tot); c.hidden = false; c.style.animation = 'none'; void c.offsetWidth; c.style.animation = ''; clearTimeout(chitT); chitT = setTimeout(() => { c.hidden = true; }, rows.length ? 4600 : 2200);
+}
+G.earn = earn; G.toast = toast; G.chit = chit;
 
 // ---------- golfers
 const pool = []; const teeG = sph(.0215, 10, 8), teeM = new THREE.MeshLambertMaterial({ color: 0xf6f6f0 });
-const bayX = i => BAY0 + BAYW * ((i % K.perDeck) + .5), bayY = i => i >= K.perDeck ? 3.5 : 0;
+const bayX = i => i < 0 ? (W.lessonX || 0) + 1.6 : BAY0 + BAYW * ((i % K.perDeck) + .5), bayY = i => i >= K.perDeck ? 3.5 : 0; // bay -1 is the lesson bay
+// how relaxed the crowd is: nobody at lunch, most people by the evening
+const looseness = () => smooth(13.5, 21, S.hour); G.loose = looseness;
 function spawn(bay, instant) {
   const p = pool.pop() || makePerson(); scene.add(p.g); if (!p.tee) { p.tee = new THREE.Mesh(teeG, teeM); }
   scene.add(p.tee); p.tee.visible = false;
-  const g = { p, bay, st: 'walk', path: [], t: rand(0, 6), wait: 0, left: 0, skill: clamp(K.skill + rand(-.25, .3), 0, 1), x: rand(-14, -6), z: 24, y: 0, yaw: Math.PI, sp: rand(1.75, 2.2), swing: -rand(0, 3), hit: false, then: 'buy' };
-  if (instant) { g.left = 5 + Math.random() * 25 | 0; tee(g); } else { g.path = [[DISP.x + .3, 5.6 + queue() * .9]]; setGolf(p, false); }
+  const g = { p, bay, st: 'walk', path: [], t: rand(0, 6), wait: 0, left: 0, loose: looseness() * rand(.45, 1.15), skill: 0, eats: Math.random() < (.46 + .03 * K.bar) * (G.ext.eat || 1), snack: rand(12, 50), x: rand(-14, -6), z: 24, y: 0, yaw: Math.PI, sp: rand(1.95, 2.5), swing: -rand(0, 3), hit: false, then: 'buy' };
+  g.skill = clamp(K.skill + rand(-.25, .3) - .5 * g.loose, 0, 1);
+  if (bay < 0) { g.left = 7; g.eats = false; setGolf(p, false); go(g, 'golf'); g.path.unshift([-14.4, 10]); } else if (instant) { g.left = 2 + Math.random() * 14 | 0; tee(g); } else { g.path = [[DISP.x + .3, 5.6 + queue() * .9]]; setGolf(p, false); }
   G.golfers.push(g); return g;
 }
 const queue = () => G.golfers.filter(g => g.st === 'buy' || g.then === 'buy').length;
@@ -67,8 +78,9 @@ function tee(g) { g.st = 'golf'; const x = bayX(g.bay); g.x = x + .35 - .86; g.z
 function golferUpdate(g, dt) {
   const p = g.p, pg = p.g;
   if (g.st === 'walk') {
+    if (g.hold > 0) { g.hold -= dt; g.t += dt; standPose(p, g.t); g.yaw += Math.atan2(Math.sin(-g.yaw), Math.cos(-g.yaw)) * Math.min(1, dt * 7); pg.rotation.y = g.yaw; if (g.hold <= 0) snack(g); return; }
     const w = g.path[0]; if (!w) { if (g.then === 'golf') tee(g); else if (g.then === 'gone') g.st = 'gone'; else { g.st = 'buy'; g.then = null; } return; }
-    const dx = w[0] - g.x, dz = w[1] - g.z, d = Math.hypot(dx, dz), s = g.sp * dt; g.y += ((w[2] || 0) - g.y) * Math.min(1, s / Math.max(d, s)); if (d <= s) { g.x = w[0]; g.z = w[1]; g.path.shift(); } else { g.x += dx / d * s; g.z += dz / d * s; const a = Math.atan2(dx, dz); g.yaw += Math.atan2(Math.sin(a - g.yaw), Math.cos(a - g.yaw)) * Math.min(1, dt * 8); }
+    const dx = w[0] - g.x, dz = w[1] - g.z, d = Math.hypot(dx, dz), s = g.sp * dt; g.y += ((w[2] || 0) - g.y) * Math.min(1, s / Math.max(d, s)); if (d <= s) { g.x = w[0]; g.z = w[1]; if (w[3]) g.hold = w[3]; g.path.shift(); } else { g.x += dx / d * s; g.z += dz / d * s; const a = Math.atan2(dx, dz); g.yaw += Math.atan2(Math.sin(a - g.yaw), Math.cos(a - g.yaw)) * Math.min(1, dt * 8); }
     g.t += dt * g.sp / STRIDE * 6.2832; walkPose(p, g.t); pg.position.set(g.x, g.y, g.z); pg.rotation.y = g.yaw;
   } else if (g.st === 'buy') {
     g.wait += dt; g.yaw += Math.atan2(Math.sin(Math.PI - g.yaw), Math.cos(Math.PI - g.yaw)) * Math.min(1, dt * 6); g.t += dt; standPose(p, g.t); pg.rotation.y = g.yaw;
@@ -78,31 +90,46 @@ function golferUpdate(g, dt) {
       else if (g.wait > 40) { S.stats.lost++; if (lostT <= 0) { lostT = 30; toast('Golfers are leaving. The dispenser is empty.'); sfx.no(); } g.left = 0; go(g, 'gone'); }
     }
   } else if (g.st === 'golf') {
-    g.swing += dt * 1.25 * (G.ext.pace || 1); const t = g.swing; p.tee.visible = t < CONTACT && t > -1.1 && g.left > 0; pg.rotation.y = g.yaw;
-    if (t > 0 || !g.posed) { swingPose(p, Math.max(0, t), 0); g.posed = true; } else swingPose(p, 0, Math.sin(t * 5) * smooth(-1.4, -.6, t));
+    if (g.eats && K.bar && (g.snack -= dt * (G.ext.eat || 1)) <= 0) snack(g);
+    g.swing += dt * 1.25 * (G.ext.pace || 1); const t = g.swing; p.tee.visible = t < CONTACT && t > -1.4 && g.left > 0; pg.rotation.y = g.yaw;
+    if (t > 0 || !g.posed) { swingPose(p, Math.max(0, t), 0); g.posed = true; } else if (t < -1.9) { setGolf(p, true); swingPose(p, 0, Math.sin(t * 2.1) * .35 * smooth(-1.9, -2.6, t)); } else swingPose(p, 0, Math.sin(t * 5) * smooth(-1.4, -.6, t));
     if (t >= CONTACT && !g.hit) {
       g.hit = true; g.left--; const cart = G.mode === 'cart' && -P.z > 15 && Math.random() < .3;
-      const T = K.greens && W.targets.length ? pick(W.targets) : null, aim = cart ? { x: P.x, z: P.z, p: .6 } : T ? { x: T[0], z: T[1], p: .45 } : null;
-      const [i, q, sp] = B.hit(bayX(g.bay) + .35, g.y + .09, .95, g.skill, W.len, aim); sfx.hit(Math.hypot(P.x - g.x, P.z)); G.ext.onHit?.(i, g, q, sp);
+      const aim = cart ? { x: P.x, z: P.z, p: .6 } : target(g);
+      const [i, q, sp] = B.hit(bayX(g.bay) + .35, g.y + .09, .95, g.skill, W.len, aim, g.loose); sfx.hit(Math.hypot(P.x - g.x, P.z)); G.ext.onHit?.(i, g, q, sp);
     }
-    if (t > 3.3) { if (g.left <= 0 || (G.ext.closed && G.ext.closed())) { S.stock = Math.min(K.dispCap, S.stock + Math.max(0, g.left)); setGolf(p, false); p.tee.visible = false; go(g, 'gone'); } else { g.swing = -rand(.6, 1.7); g.hit = false; } }
+    if (t > 3.3) { if (g.left <= 0 || (G.ext.closed && G.ext.closed())) { S.stock = Math.min(K.dispCap, S.stock + Math.max(0, g.left)); setGolf(p, false); p.tee.visible = false; if (g.bay < 0) { const v = LESSON[K.pro]; earn(v); S.lessons = (S.lessons || 0) + 1; toast(`Lesson finished, $${v}`, false, 2200); } go(g, 'gone'); } else { g.swing = -rand(2.6, 7.6) / (G.ext.pace || 1); g.hit = false; } }
   }
 }
 function go(g, then) {
-  g.st = 'walk'; g.then = then; const x = bayX(g.bay), y = bayY(g.bay), up = y ? [[W.bayR + 1.6, 6.4, 0], [W.bayR + 1.6, 2.6, y]] : [];
-  if (then === 'golf') g.path = [[-15, 5.9], ...(y ? up : [[x, 5.4]]), ...(y ? [[x + .9, 3.2, y]] : []), [x - .5, 1.6, y]];
-  else if (g.x > BAY0 - 1) g.path = [[x + .6, y ? 3.2 : 5.4, y], ...up.reverse(), [rand(-10, 4), 8.6], [rand(-14, 6), 25]]; else g.path = [[rand(-15, -9), 26]];
+  // everyone uses the walkway behind the sofas; the stairs to the second deck are at the far end
+  g.st = 'walk'; g.then = then; const x = bayX(g.bay), y = bayY(g.bay), r = W.bayR, lane = rand(6.4, 7), up = y ? [[r + 2.4, 7, 0], [r + 2.4, 1.6, 0], [r + .86, 1.7, 0], [r + .86, 6.7, y], [r + .86, 7.1, y]] : [];
+  const inn = g.bay < 0 ? [[r + 2.35, lane], [r + 2.35, .7], [x - 1.2, .7]] : [...up, [x - 1.15, y ? 7.1 : lane, y], [x - 1.15, 3, y], [x - .5, 1.6, y]];
+  if (then === 'golf') { const b = K.bar && g.eats && Math.random() < .5 ? pick(BARS.filter(b => b[0] <= K.bar)) : null; g.path = [[-14.4, 6.6], ...(b ? [[b[2] + rand(-.5, .5) * b[3], 6.85, 0, 2.4]] : []), ...inn]; }
+  else if (g.x > BAY0 - 1) g.path = [...inn.slice(0, -1).reverse(), [-13.8, 7.2, 0], [rand(-16.5, -14), 12, 0], [rand(-14, 6), 26, 0]]; else g.path = [[rand(-15, -11), 26]];
   if (then === 'gone') g.free = true;
 }
-let arr = 2, lostT = 0;
+// golfers play at a target that fits their swing, near ones most of all
+const AW = [.17, .40, .16, .12, .08, .09, .10, .09];
+function target(g) {
+  const x = bayX(g.bay); let tot = 0; const w = W.targets.map(a => { const i = AREAS.indexOf(a), far = smooth(60, 200, a.yd), k = Math.abs(Math.atan2(a.x - x, -a.z)) > .8 ? 0 : AW[i] * lerp(1.25 - far, 1 + .6 * far, g.skill); tot += k; return k; });
+  let r = Math.random() * tot, i = 0; while (i < w.length - 1 && (r -= w[i]) > 0) i++; const a = W.targets[i]; return a ? { x: a.x, z: a.z, p: K.aim, area: a } : null;
+}
+// something from the bar; the menu grows with each upgrade
+function snack(g) {
+  g.snack = rand(26, 62); const lv = K.bar, late = S.hour > 16.5; if (!lv) return; let tot = 0; const party = G.ext.eat > 1, w = MENU.map(([n, v, l]) => { const k = l > lv ? 0 : n === 'Party platter' ? party ? .8 : .08 : /beer/i.test(n) ? late ? 2.4 : .7 : l === lv ? 1.5 : 1; tot += k; return k; });
+  let r = Math.random() * tot, i = 0; while (i < w.length - 1 && (r -= w[i]) > 0) i++; const [n, v] = MENU[i]; earn(v, true); S.food = (S.food || 0) + v; if (Math.hypot(P.x - g.x, P.z - g.z) < 24) sfx.till(); if (!S.fed) { S.fed = 1; hint(`First sale at the bar: ${n.toLowerCase()}, $${v}. Not everyone buys, but it adds up.`, 6); } else if (v > 40) toast(`${n} for one of the sofas, $${v}`, false, 2000);
+}
+let arr = 2, lostT = 0, lesT = 4;
 function golfers(dt) {
-  lostT -= dt; arr -= dt; if (arr <= 0) { arr = rand(2.5, 5) * (G.ext.arrive || 1); if (!(G.ext.closed && G.ext.closed()) && queue() < 5) { const used = new Set(G.golfers.filter(g => !g.free).map(g => g.bay)), f = []; for (let i = 0; i < K.bays; i++) if (!used.has(i)) f.push(i); if (f.length) spawn(pick(f)); } }
+  lostT -= dt; arr -= dt; if (arr <= 0) { arr = rand(1.7, 3.6) * (G.ext.arrive || 1); if (!(G.ext.closed && G.ext.closed()) && queue() < 5) { const used = new Set(G.golfers.filter(g => !g.free).map(g => g.bay)), f = []; for (let i = 0; i < K.bays; i++) if (!used.has(i)) f.push(i); if (f.length) spawn(pick(f)); } }
+  lesT -= dt; if (lesT <= 0) { lesT = 2; if (K.pro && W.lessonX && !(G.ext.closed && G.ext.closed()) && S.hour < 21 && S.stock >= 7 && !G.golfers.some(g => g.bay < 0 && !g.free && g.left > 2)) { S.stock -= 7; spawn(-1); } }
   for (let i = G.golfers.length - 1; i >= 0; i--) { const g = G.golfers[i]; golferUpdate(g, dt); if (g.st === 'gone') { scene.remove(g.p.g, g.p.tee); g.posed = false; pool.push(g.p); G.golfers.splice(i, 1); } }
 }
 G.spawn = spawn;
 
 // ---------- picking up and dropping off
-let pickT = 0, dropT = 0, sellT = 0, fullT = 0, strayT = 14;
+let pickT = 0, fullT = 0, strayT = 14;
 const px = B.px;
 function canTake() { return S.carry < G.cap(); }
 G.cap = () => G.mode === 'cart' ? G.ext.cartCap : K.cap;
@@ -128,10 +155,16 @@ function near(o, r) { return Math.hypot(P.x - o.x, P.z - o.z) < r; }
 function deposit(dt) {
   if (S.carry > 0 && near(DROP, G.mode === 'cart' ? 4.6 : 2.3)) {
     if (S.stock >= K.dispCap) { if (fullT <= 0) { fullT = 4; toast('The dispenser is full right now.'); } }
-    else { dropT += dt * Math.max(26, S.carry * 1.1, G.cap() * .55); const n = Math.min(Math.floor(dropT), S.carry, K.dispCap - S.stock); if (n > 0) { dropT -= n; S.carry -= n; S.stock += n; fillDirty = true; W.setStock(S.stock / K.dispCap); if (Math.random() < .5) sfx.drop(); if (S.tut === 1) { S.tut = 2; } } }
-  } else dropT = 0;
-  sellT -= dt; if (S.bag.length && sellT <= 0 && near(BIN, G.mode === 'cart' ? 5 : 2.8)) { const t = S.bag.pop(); earn(SPECIALS[t].v * (G.ext.sell || 1)); toast(`Sold: ${SPECIALS[t].n}, ${money(SPECIALS[t].v)}`, true, 1800); sellT = .45; }
+    else { const n = Math.min(S.carry, K.dispCap - S.stock); S.carry -= n; S.stock += n; fillDirty = true; W.setStock(S.stock / K.dispCap); G.pour(n, [DISP.x, 1.35, DISP.z - .85]); if (n > 4) chit('Into the dispenser', [], S.stock >= K.dispCap ? 'Now full' : `Now holds ${S.stock.toLocaleString('en-US')}`, `${n.toLocaleString('en-US')} balls`); if (S.tut === 1) S.tut = 2; }
+  }
+  if (S.bag.length && near(BIN, G.mode === 'cart' ? 5 : 2.8)) { // every used ball at once
+    const n = S.bag.length, k = {}, by = G.ext.sell || 1; let sum = 0; for (const t of S.bag) { k[t] = (k[t] || 0) + 1; sum += SPECIALS[t].v * by; } S.bag.length = 0; earn(sum); G.pour(n, [BIN.x, 1.05, BIN.z]);
+    const l = Object.entries(k).map(([t, c]) => [SPECIALS[t].n, c, c * SPECIALS[t].v * by]).sort((a, b) => b[2] - a[2]), more = l.splice(4); if (more.length) l.push(['', more.reduce((a, x) => a + x[1], 0), more.reduce((a, x) => a + x[2], 0)]);
+    chit(n > 1 ? `${n} used balls sold` : 'Used ball sold', l.map(([t, c, v]) => [!t ? `${c} more` : c > 1 ? `${c} × ${t}` : t, money(v)]), 'Total', money(sum));
+  }
 }
+// everything lands within half a second, however much it is
+G.pour = (n, to) => { const m = Math.min(26, n); for (let i = 0; i < m; i++) setTimeout(() => { B.toss(V.hand, to); if (i % 3 === 0) sfx.drop(); }, i * 14); };
 B.onPlayer = sp => {
   if (G.mode === 'cart') { sfx.clank(); P.shake = .25; if (Math.random() < .5) { earn(1, true); toast('Clank! The golfers cheer. $1 tip.', false, 1600); } return; }
   sfx.bonk(); P.shake = 1; $('flash').animate([{ opacity: .55 }, { opacity: 0 }], 350); const n = Math.min(S.carry, 4); S.carry -= n; fillDirty = true; for (let i = 0; i < n; i++) B.place(P.x + rand(-1.6, 1.6), P.z + rand(-1.6, 1.6)); toast(n ? `Ouch! You dropped ${n} balls.` : 'Ouch! Watch for flying balls.');
@@ -145,7 +178,7 @@ function strays(dt) {
 let hintT = 0, hintTxt = '';
 function hint(t, s = 6) { hintTxt = t; hintT = s; }
 G.hint = hint;
-const TUT = ['Walk up to balls on the grass to pick them up.', 'Now follow the marker and drop them at the dispenser.', 'Golfers pay for every bucket you stock. Open the shop and buy a Bucket.'];
+const TUT = ['Walk up to balls to pick them up. Most of them gather in the painted circles.', 'Now follow the marker and drop them at the dispenser.', 'Golfers pay for every bucket you stock. Open the shop and buy a Bucket.'];
 function hints(dt) {
   hintT -= dt; let t = hintT > 0 ? hintTxt : ''; if (S.tut === 0 && S.carry >= 8) S.tut = 1; if (S.tut === 2 && Object.keys(S.up).length) S.tut = 3;
   if (S.tut < 3 && (S.tut < 2 || S.cash >= 20)) t = TUT[S.tut]; if ($('hint').textContent !== t) $('hint').textContent = t;
@@ -161,11 +194,11 @@ function hud(force) {
   if (fillDirty) { fillDirty = false; V.setFill(S.carry / K.cap); G.ext.fill?.(S.carry / cp); }
 }
 function marker() {
-  const m = $('mark'); let T = null, label = ''; if (S.tut === 1 || S.carry >= G.cap() * .8) T = G.ext.nearestDrop?.() || DROP; else if (S.bag.length && S.tut > 2 && near(BIN, 26)) { T = BIN; }
+  const m = $('mark'); let T = null, label = ''; if (S.tut === 1 || S.carry >= G.cap() * .7) T = G.ext.nearestDrop?.() || DROP; else if (S.bag.length && S.tut > 2 && near(BIN, 26)) { T = BIN; }
   if (!T || near(T, 3)) { m.style.display = 'none'; return; }
-  mv.set(T.x, 2.9, T.z); const d = Math.hypot(T.x - P.x, T.z - P.z); cam.updateWorldMatrix(true, false); mv.applyMatrix4(cam.matrixWorldInverse.copy(cam.matrixWorld).invert());
+  mv.set(T.x, (T.z > -4.6 ? 0 : groundY(T.x, T.z)) + 3, T.z); const d = Math.hypot(T.x - P.x, T.z - P.z); cam.updateWorldMatrix(true, false); mv.applyMatrix4(cam.matrixWorldInverse.copy(cam.matrixWorld).invert());
   const behind = mv.z > -.1; let x = mv.x, y = mv.y; const f = 1 / Math.tan(cam.fov * Math.PI / 360); let sx = x / Math.max(.1, Math.abs(mv.z)) * f / cam.aspect, sy = y / Math.max(.1, Math.abs(mv.z)) * f; let rot = 180;
-  if (behind || Math.abs(sx) > .86) { const a = Math.sign(x) || 1; sx = a * .86; sy = .05; rot = a > 0 ? 90 : -90; } sy = clamp(sy, -.4, .62);
+  const ed = tall ? .74 : .86; if (behind || Math.abs(sx) > ed) { const a = Math.sign(x) || 1; sx = a * ed; sy = .05; rot = a > 0 ? 90 : -90; } sy = clamp(sy, -.3, tall ? .5 : .62);
   m.style.display = 'flex'; m.style.transform = `translate(${(sx * .5 + .5) * vw}px,${(-sy * .5 + .5) * vh}px)`; m.lastElementChild.style.transform = `rotate(${rot}deg)`; m.firstElementChild.textContent = (T === BIN ? 'Sell strays, ' : '') + Math.round(d / .9144) + ' yd';
 }
 
@@ -185,31 +218,33 @@ function drawShop() {
 }
 function buy(i) {
   const l = S.up[i.id] || 0, x = i.lv[l]; if (!x || need(i)) return; if (x.c > S.cash) { sfx.no(); return; } const was = K.dispCap; S.cash -= x.c; S.up[i.id] = l + 1; K = calc(S.up); sfx.buy();
-  if (i.id === 'disp') S.stock = Math.min(K.dispCap, S.stock + K.dispCap - was);
-  if (['disp', 'bays', 'mats', 'greens', 'land', 'roof', 'lights', 'tracer', 'drop', 'washer'].includes(i.id)) { W.build(K); W.setStock(S.stock / K.dispCap); for (const g of G.golfers) if (g.st === 'golf') g.y = bayY(g.bay); }
+  if (i.id === 'disp') S.stock = Math.min(K.dispCap, S.stock + [200, 300, 400, 600, 800][l]);
+  if (['disp', 'bays', 'mats', 'greens', 'land', 'roof', 'lights', 'tracer', 'drop', 'washer', 'bar', 'pro'].includes(i.id)) { W.build(K); W.setStock(S.stock / K.dispCap); for (const g of G.golfers) if (g.st === 'golf') g.bay < 0 ? tee(g) : g.y = bayY(g.bay); }
+  if (i.id === 'land') B.scatter(l ? 800 : 600); if (i.id === 'greens') { B.gather = K.greens; B.wake(); }
   if (['tool', 'carry'].includes(i.id)) gear(); for (const f of G.hooks.build) f(i.id); const sl = $('list').scrollLeft, st = $('list').scrollTop; drawShop(); $('list').scrollLeft = sl; $('list').scrollTop = st; hud(); save(snapshot());
 }
 G.buy = id => buy(SHOP.find(i => i.id === id));
 G.shopIds = () => SHOP.map(i => i.id); G.price = id => { const i = SHOP.find(i => i.id === id), x = i.lv[S.up[id] || 0]; return x && !need(i) ? x.c : 0; };
 
 // ---------- controls
-let vw = 800, vh = 400, turned = false; const joy = { id: null, x: 0, y: 0, ox: 0, oy: 0 }, look = { id: null, x: 0, y: 0 }, keys = new Set(); G.joy = joy;
-const loc = e => turned ? [e.clientY, innerWidth - e.clientX] : [e.clientX, e.clientY];
+let vw = 400, vh = 800, vl = 0, tall = true; const joy = { id: null, x: 0, y: 0, ox: 0, oy: 0 }, look = { id: null, x: 0, y: 0 }, keys = new Set(); G.joy = joy;
+const loc = e => [e.clientX - vl, e.clientY], coarse = matchMedia('(pointer:coarse)');
 function resize() {
-  const w = innerWidth, h = innerHeight; turned = h > w * 1.05 && matchMedia('(pointer:coarse)').matches; vw = turned ? h : w; vh = turned ? w : h; stage.style.width = vw + 'px'; stage.style.height = vh + 'px'; stage.classList.toggle('turn', turned);
-  renderer.setPixelRatio(Q.pr); renderer.setSize(vw, vh, false); cam.aspect = vw / vh; P.fov = vw / vh > 1.3 ? 56 : 68; cam.fov = P.fov + (G.mode === 'cart' ? 6 : K.tool >= 3 ? 7 : 0); cam.updateProjectionMatrix(); joyHome();
+  // upright on phones and as a tall window on computers; a phone held sideways gets the wide layout
+  const w = innerWidth, h = innerHeight; vh = h; vw = w > h && !coarse.matches ? Math.min(w, Math.round(h * .6)) : w; vl = (w - vw) >> 1; tall = vh > vw * 1.05; G.tall = tall; stage.style.left = vl + 'px'; stage.style.width = vw + 'px'; stage.style.height = vh + 'px';
+  renderer.setPixelRatio(Q.pr); renderer.setSize(vw, vh, false); cam.aspect = vw / vh; P.fov = tall ? 76 : vw / vh > 1.3 ? 58 : 68; cam.fov = P.fov + (G.mode === 'cart' ? tall ? 2 : 6 : K.tool >= 3 ? tall ? 3 : 7 : 0); cam.updateProjectionMatrix(); joyHome(); const ld = $('load'), at = $(tall ? 'hud' : 'tl'); if (ld.parentNode !== at) tall ? at.append(ld) : at.insertBefore(ld, $('clock'));
 }
 const Q = { pr: Math.min(devicePixelRatio || 1, 2), t: 0, n: 0, lvl: 0 };
-const J = $('joy'), jh = J.firstElementChild; function joyHome() { J.style.left = 'calc(var(--sl) + 16px)'; J.style.top = vh - 146 + 'px'; J.style.bottom = 'auto'; J.style.opacity = .55; jh.style.transform = ''; }
+const J = $('joy'), jh = J.firstElementChild; function joyHome() { J.style.left = tall ? '26px' : 'calc(var(--sl) + 16px)'; J.style.top = vh - (tall ? 176 : 146) + 'px'; J.style.bottom = 'auto'; J.style.opacity = .55; jh.style.transform = ''; }
 stage.addEventListener('pointerdown', e => {
   unlock(); if (!playing || G.busy || !$('panel').hidden || !$('sheet').hidden || e.target.closest('button')) return; const [x, y] = loc(e); try { stage.setPointerCapture(e.pointerId); } catch { }
-  if (x < vw * .42 && joy.id === null && e.pointerType !== 'mouse') { joy.id = e.pointerId; joy.ox = clamp(x, 60, vw * .4); joy.oy = clamp(y, 60, vh - 60); joy.x = joy.y = 0; J.style.left = joy.ox - 58 + 'px'; J.style.top = joy.oy - 58 + 'px'; J.style.opacity = .9; }
+  if (x < vw * (tall ? .6 : .42) && (!tall || y > vh * .42) && joy.id === null && e.pointerType !== 'mouse') { joy.id = e.pointerId; joy.ox = clamp(x, 60, vw * (tall ? .56 : .4)); joy.oy = clamp(y, 60, vh - 60); joy.x = joy.y = 0; J.style.left = joy.ox - 58 + 'px'; J.style.top = joy.oy - 58 + 'px'; J.style.opacity = .9; }
   else if (look.id === null) { look.id = e.pointerId; look.x = x; look.y = y; }
 });
 stage.addEventListener('pointermove', e => {
   const [x, y] = loc(e);
   if (e.pointerId === joy.id) { let dx = x - joy.ox, dy = y - joy.oy; const d = Math.hypot(dx, dy), m = 48; if (d > m) { dx *= m / d; dy *= m / d; } joy.x = dx / m; joy.y = dy / m; jh.style.transform = `translate(${dx}px,${dy}px)`; }
-  else if (e.pointerId === look.id) { const k = 2.9 / vh * .62 * opt.sens; P.yaw -= (x - look.x) * k * (G.mode === 'cart' ? 0 : 1); if (G.mode === 'cart') P.lookX = clamp((P.lookX || 0) - (x - look.x) * k, -2.4, 2.4); P.pitch = clamp(P.pitch - (y - look.y) * k, -1.25, .9); look.x = x; look.y = y; P.lookT = 0; }
+  else if (e.pointerId === look.id) { const k = (tall ? 2.35 / vw : 2.9 / vh) * .62 * opt.sens; P.yaw -= (x - look.x) * k * (G.mode === 'cart' ? 0 : 1); if (G.mode === 'cart') P.lookX = clamp((P.lookX || 0) - (x - look.x) * k, -2.4, 2.4); P.pitch = clamp(P.pitch - (y - look.y) * k, -1.25, .9); look.x = x; look.y = y; P.lookT = 0; }
 });
 const end = e => { if (e.pointerId === joy.id) { joy.id = null; joy.x = joy.y = 0; joyHome(); } if (e.pointerId === look.id) look.id = null; };
 stage.addEventListener('pointerup', end); stage.addEventListener('pointercancel', end); addEventListener('touchend', unlock); document.addEventListener('gesturestart', e => e.preventDefault()); stage.addEventListener('contextmenu', e => e.preventDefault());
@@ -220,28 +255,33 @@ function input() {
   const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } return [x, y];
 }
 function closePanel() { $('panel').hidden = true; }
-$('bShop').onclick = () => openShop(); $('run').onclick = () => { if (G.mode === 'walk') setRun(!G.run); }; function setRun(v) { G.run = v && !winded; idleRun = 0; } $('bClose').onclick = closePanel;
-$('bMenu').onclick = () => { showMenu(true); };
+// Buttons act on touch-down. A phone sends no click while another finger (the walking thumb) is on the glass.
+const tap = G.tap = (el, f) => { el.addEventListener('pointerdown', e => { if (e.button) return; e.preventDefault(); unlock(); f(); }); el.addEventListener('click', e => { if (!e.detail) f(); }); };
+tap($('bShop'), () => openShop()); tap($('run'), () => { if (G.mode === 'walk') setRun(!G.run); }); function setRun(v) { G.run = v && !winded; idleRun = 0; } $('bClose').onclick = closePanel;
+tap($('bMenu'), () => showMenu(true));
 
 function collide(r) {
-  P.x = clamp(P.x, LEFT + r + .15, W.right - r - .15); P.z = clamp(P.z, -W.len + r + .3, 6.4);
+  P.x = clamp(P.x, LEFT + r + .15, W.right - r - .15); P.z = clamp(P.z, -W.len + r + .3, 7.9);
   for (const [a, b, c, d] of W.rects) { const x0 = a - r, x1 = c + r, z0 = b - r, z1 = d + r; if (P.x > x0 && P.x < x1 && P.z > z0 && P.z < z1) { const l = P.x - x0, rr = x1 - P.x, t = P.z - z0, bb = z1 - P.z, m = Math.min(l, rr, t, bb); if (m === l) P.x = x0; else if (m === rr) P.x = x1; else if (m === t) P.z = z0; else P.z = z1; G.hitWall = true; } }
+  const far = G.mode === 'walk' && K.tool >= 3 ? 1.25 : 0; for (const [a, b, q] of W.rounds) { const dx = P.x - a, dz = P.z - b, d = Math.hypot(dx, dz), m = q + r + (far && dx * Math.sin(P.yaw) + dz * Math.cos(P.yaw) > 0 ? far : 0); if (d < m && d > .01) { P.x = a + dx / d * m; P.z = b + dz / d * m; G.hitWall = true; } } // a roller needs room in front
 }
 G.collide = collide;
 let stepT = 0, yaw0 = 0, winded = false, idleRun = 0, breath = 0, ring = -1;
 function walk(dt) {
   P.turn = 0; const [ix, iy] = input(), push = Math.hypot(ix, iy), fwd = push > .55 && iy < .25; P.yaw += P.turn * dt * 2;
   // running drains stamina, everything else brings it back
-  if (G.run && push < .3) { if ((idleRun += dt) > .7 && !keys.has('shift')) G.run = false; } else idleRun = 0;
+  if (G.run && push < .3) { if ((idleRun += dt) > 2 && !keys.has('shift')) G.run = false; } else idleRun = 0;
   const run = G.run && fwd && !winded; G.stam = clamp(G.stam + (run ? -dt / K.stam : dt / (push > .3 ? 8 : 5)), 0, 1); if (G.stam <= 0) { winded = true; G.run = false; } if (winded && G.stam > .3) { winded = false; if (keys.has('shift')) G.run = true; }
   breath -= dt; if ((winded || (run && G.stam < .35)) && breath <= 0) { breath = winded ? .8 : .55; puff(winded ? 1 : .6); }
-  const c = Math.cos(P.yaw), s = Math.sin(P.yaw), heavy = K.tool >= 3, sp = K.speed * (heavy ? .92 : 1) * (run ? heavy ? 1.42 : 1.68 : winded ? .85 : 1);
-  const tx = (ix * c + iy * s) * sp, tz = (-ix * s + iy * c) * sp, a = Math.min(1, dt * (run ? 5 : 9)); P.vx += (tx - P.vx) * a; P.vz += (tz - P.vz) * a; P.x += P.vx * dt; P.z += P.vz * dt; collide(P.r);
+  if (tall && joy.id !== null) { const k = look.id === null ? Math.sign(ix) * Math.max(0, Math.abs(ix) - .18) * 1.9 : 0; P.jt = lerp(P.jt || 0, k, Math.min(1, dt * 8)); P.yaw -= P.jt * dt; } else P.jt = 0;
+  const c = Math.cos(P.yaw), s = Math.sin(P.yaw), heavy = K.tool >= 3, sp = K.speed * (heavy ? .94 : 1) * (run ? heavy ? 1.72 : 1.78 : winded ? .85 : 1);
+  const sx = P.jt ? ix * .45 : ix, tx = (sx * c + iy * s) * sp, tz = (-sx * s + iy * c) * sp, a = Math.min(1, dt * (run ? 5 : 9)); P.vx += (tx - P.vx) * a; P.vz += (tz - P.vz) * a; P.x += P.vx * dt; P.z += P.vz * dt; collide(P.r);
   P.sp = Math.hypot(P.vx, P.vz); stepT += P.sp * dt; if (stepT > (run ? 2.1 : 1.5)) { stepT = 0; sfx.step(run); }
-  P.y = P.z > -4.6 ? 0 : groundY(P.x, P.z); const yr = (P.yaw - yaw0) / Math.max(dt, .001); yaw0 = P.yaw; P.rf = lerp(P.rf || 0, run ? 1 : 0, Math.min(1, dt * 5));
-  rig.position.set(P.x, P.y, P.z); rig.rotation.y = P.yaw; V.update(dt, P.sp, P.pitch, yr); const f = P.fov + (heavy ? 7 : 0) + P.rf * 7; if (Math.abs(f - cam.fov) > .05) { cam.fov = f; cam.updateProjectionMatrix(); }
-  const st = Math.min(1, P.sp / 4); neck.position.set(Math.sin(V.bob) * .012 * st, 1.66 + Math.sin(V.bob * 2) * (.02 + .026 * P.rf) * st - .02 * P.rf, 0); neck.rotation.set(0, 0, 0); cam.rotation.set(P.pitch, 0, 0); P.roll = Math.sin(V.bob) * .006 * P.rf;
+  P.y = P.z > -4.6 ? 0 : groundY(P.x, P.z); const yr = (P.yaw - yaw0) / Math.max(dt, .001); yaw0 = P.yaw; P.rf = lerp(P.rf || 0, run && P.sp > K.speed ? 1 : 0, Math.min(1, dt * 5)); setWind(P.rf);
+  rig.position.set(P.x, P.y, P.z); rig.rotation.y = P.yaw; V.update(dt, P.sp, P.pitch, yr, tall); const f = P.fov + (heavy ? tall ? K.tool > 3 ? 9 : 3 : 7 : 0) + P.rf * (tall ? 8 : heavy ? 9 : 10); if (Math.abs(f - cam.fov) > .05) { cam.fov = f; cam.updateProjectionMatrix(); }
+  const st = Math.min(1, P.sp / 4); neck.position.set(Math.sin(V.bob) * .012 * st, 1.66 + Math.sin(V.bob * 2) * (.02 + .026 * P.rf) * st - .02 * P.rf + (tall && K.tool > 3 ? .1 : 0), tall && K.tool > 3 ? .2 : 0); neck.rotation.set(0, 0, 0); cam.rotation.set(P.pitch, 0, 0); P.roll = Math.sin(V.bob) * .006 * P.rf;
 }
+G.hud = () => { hud(); runHud(); marker(); };
 function runHud() { const b = $('run'), on = G.mode === 'walk'; b.hidden = !on; $('acts').classList.toggle('solo', !on); if (!on) return; const v = Math.round(G.stam * 100); if (v !== ring) { ring = v; $('stam').style.strokeDasharray = `${v} 100`; $('stam').style.opacity = v ? 1 : 0; } b.classList.toggle('on', G.run && !winded); b.classList.toggle('out', winded); $('vig').classList.toggle('tired', winded); }
 G.input = input;
 
@@ -256,7 +296,7 @@ function tick(dt) {
 G.tick = tick; G.info = renderer.info;
 function render(dt) {
   if (P.shake > 0) { P.shake = Math.max(0, P.shake - dt * 2.4); cam.rotation.z = Math.sin(P.shake * 40) * .05 * P.shake; } else cam.rotation.z = playing && G.mode === 'walk' ? P.roll || 0 : 0;
-  W.update(dt, rig.position); cam.updateWorldMatrix(true, false); drawPeople(cam, Q.lvl > 1 ? .5 : 1); renderer.getDrawingBufferSize(buf); const U = B.U;
+  streaks.update(dt, playing && G.mode === 'walk' ? P.rf || 0 : 0, cam.aspect); W.update(dt, rig.position); cam.updateWorldMatrix(true, false); drawPeople(cam, Q.lvl > 1 ? .5 : 1); renderer.getDrawingBufferSize(buf); const U = B.U;
   U.uF.value = buf.y / 2 / Math.tan(cam.fov * Math.PI / 360); U.uMin.value = 2.7 * buf.y / vh; U.uSun.value.copy(W.sunDir).transformDirection(cam.matrixWorldInverse.copy(cam.matrixWorld).invert()); U.uSC.value.copy(W.sun.color).multiplyScalar(W.sun.intensity * .3); U.uAmb.value.copy(W.hemi.color).multiplyScalar(W.hemi.intensity * .33); U.fogColor.value.copy(scene.fog.color); U.fogNear.value = scene.fog.near; U.fogFar.value = scene.fog.far;
   renderer.render(scene, cam);
 }
@@ -274,8 +314,8 @@ function frame(t) {
 }
 // the start screen drifts through a few views of the range
 let idleT = 0, shot = -1, seen = null; const SHOTS = [
-  k => [[lerp(-14.5, -11, k), 2.15, 8.2], [lerp(0, -5, k), -1, -40], 50],
-  k => [[lerp(-4, -8, k), groundY(-6, -18) + 1.5, lerp(-21, -17, k)], [lerp(-22, -24, k), 1.9, 3], 40],
+  k => tall ? [[lerp(-8, -7.3, k), 1.75, 5.4], [lerp(-7.4, -8.2, k), -1.5, -30], 60] : [[lerp(-11, -6.5, k), 1.85, lerp(7, 6.6, k)], [lerp(4, 1, k), -1.5, -40], 54],
+  k => [[lerp(-4, -8, k), groundY(-6, -18) + 1.5, lerp(-21, -17, k)], [lerp(-20, -14, k), 2, 3], 46],
   k => [[lerp(-16, -6, k), 11, lerp(-3, -14, k)], [-46, -9, -96], 54]];
 function idle(dt) {
   idleT += dt; golfers(dt); B.update(dt, V.hand); const D = 15, n = Math.floor(idleT / D) % SHOTS.length, u = idleT % D; if (n !== shot) shot = n; $('fade').classList.toggle('on', u > D - .65);
@@ -288,9 +328,9 @@ G.gearFill = () => { fillDirty = true; }; G.persist = () => save(snapshot(), tru
 
 // ---------- menu and start
 const setPlay = t => { $('bPlay').lastElementChild.textContent = t; }, line = () => `Day ${S.day}. ${money(S.cash)} in the till, ${S.stats.balls.toLocaleString('en-US')} balls picked up.`;
-function showMenu(on) { playing = !on; $('menu').hidden = !on; $('hud').hidden = on; hideSelf(on); if (on) { save(snapshot(), true); setPlay('Continue'); $('mtext').textContent = line(); setMotor(-1); } else { $('sheet').hidden = true; keep(); } }
+function showMenu(on) { playing = !on; $('menu').hidden = !on; $('hud').hidden = on; hideSelf(on); if (on) { save(snapshot(), true); setPlay('Continue'); $('mtext').textContent = line(); setMotor(-1); } else { $('sheet').hidden = true; keep(); if (S.up && !S.told3) { S.told3 = 1; if (S.stats.balls > 30) hint('A big delivery came in: more balls, more golfers and new targets where shots gather.', 8); } } if (on) setWind(0); }
 const top = (() => { try { return window.self === window.top; } catch { return false; } })(), app = matchMedia('(display-mode:standalone),(display-mode:fullscreen)').matches || navigator.standalone, ios = /iP(hone|ad|od)/.test(navigator.userAgent), touch = matchMedia('(pointer:coarse)').matches;
-$('bPlay').onclick = () => { unlock(); if (!ready) return; if (top && touch && !app && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).then(() => screen.orientation?.lock?.('landscape')).catch(() => { }); showMenu(false); };
+$('bPlay').onclick = () => { unlock(); if (!ready) return; if (top && touch && !app && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).then(() => screen.orientation?.lock?.('portrait')).catch(() => { }); showMenu(false); };
 $('mnav').onclick = e => { const g = e.target.dataset.go; if (!g) return; unlock(); if (g === 'set') settings(); else openShop(g === 'album' ? 'Album' : tab === 'Album' ? 'Gear' : tab); };
 function applyOpt() { setSound(!!opt.sound); if (opt.gfx === 'high') { Q.pr = Math.min(devicePixelRatio || 1, 2.5); Q.lvl = 0; W.setQuality(1); } else if (opt.gfx === 'low') { Q.pr = 1; Q.lvl = 3; W.setQuality(0); } else if (Q.lvl > 2) { Q.pr = 1.5; Q.lvl = 1; W.setQuality(1); } resize(); }
 function settings(msg) {

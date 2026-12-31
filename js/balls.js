@@ -1,9 +1,9 @@
 // Every golf ball: flight with drag and lift, bounce, roll, and drawing.
 import * as THREE from './three.js';
-import { clamp, rand } from './gfx.js';
-import { groundY, LEFT } from './world.js';
+import { clamp, lerp, rand, smooth } from './gfx.js';
+import { groundY, LEFT, AREAS } from './world.js';
 
-export const MAX = 3400, R = .0225;
+export const MAX = 7000, R = .0225;
 export const FREE = 0, FLY = 1, ROLL = 2, REST = 3, GRAB = 4;
 // The strays that come over from the course next door
 export const SPECIALS = [
@@ -50,7 +50,25 @@ export function createBalls(scene, W) {
   B.place = (x, z, t = 0) => { const i = B.add(t); if (i < 0) return i; px[i * 3] = x; px[i * 3 + 2] = z; px[i * 3 + 1] = groundY(x, z) + R; st[i] = REST; kind[i] = t ? 2 : 0; aK.needsUpdate = true; return i; };
   // back = backspin lift, side = curve
   B.launch = (x, y, z, vx, vy, vz, back, side, t = 0) => { const i = B.add(t); if (i < 0) return i; const j = i * 3; px[j] = x; px[j + 1] = y; px[j + 2] = z; v[j] = vx; v[j + 1] = vy; v[j + 2] = vz; spin[i * 2] = back; spin[i * 2 + 1] = side; st[i] = FLY; kind[i] = t ? 3 : 1; aK.needsUpdate = true; return i; };
-  B.grab = i => { st[i] = GRAB; age[i] = 0; from.set(px.subarray(i * 3, i * 3 + 3), i * 3); kind[i] = 1; aK.needsUpdate = true; };
+  B.grab = i => { st[i] = GRAB; own[i] = 0; age[i] = 0; from.set(px.subarray(i * 3, i * 3 + 3), i * 3); kind[i] = 1; aK.needsUpdate = true; };
+  // spread balls the way a day of golf leaves them: most of them gathered in the target areas
+  const WT = [.16, .40, .17, .13, .09, .10, .10, .08]; B.gather = 0;
+  const lands = () => AREAS.filter(a => a.need <= W.land); B.hash = i => ((i * .6180339) % 1);
+  const settle = (a, h) => a.r * .5 * (.30 + .8 * h) / PULL[B.gather]; // how far from the middle a ball comes to rest
+  B.scatter = n => {
+    const A = lands(), tot = A.reduce((s, a) => s + WT[AREAS.indexOf(a)], 0), share = [.62, .70, .77, .84][B.gather];
+    for (let k = 0; k < n; k++) {
+      let x, z; if (Math.random() < share) { let r = Math.random() * tot, i = 0; while (i < A.length - 1 && (r -= WT[AREAS.indexOf(A[i])]) > 0) i++; const a = A[i], d = Math.random() < .8 ? settle(a, Math.random()) * Math.sqrt(Math.random()) * 1.25 : a.r * rand(.3, 1.05), t = rand(0, 6.283); x = a.gx + Math.cos(t) * d; z = a.gz + Math.sin(t) * d * .8; }
+      else { const u = Math.pow(Math.random(), 1.35); x = (LEFT + W.right) / 2 + rand(-1, 1) * ((W.right - LEFT) / 2 - 1.5) * Math.min(1, .45 + u); z = -(4 + u * (W.len * .82)); }
+      if (B.place(clamp(x, LEFT + 1, W.right - 1), clamp(z, -W.len + 1, -2)) < 0) break;
+    }
+  };
+  B.wake = () => { for (let i = 0; i < MAX; i++) if (st[i] === REST) { const a = areaAt(px[i * 3], px[i * 3 + 2]); if (a) { st[i] = ROLL; v[i * 3] = v[i * 3 + 1] = v[i * 3 + 2] = 0; } } };
+  const areaAt = (x, z) => { for (const a of AREAS) if (a.need <= W.land) { const dx = x - a.x, dz = z - a.z; if (dx * dx + dz * dz < a.r * a.r) return a; } return null; };
+  const PULL = [1.0, 1.35, 1.65, 2.0];
+  // a ball tossed from the hands into a drop-off, just for show
+  const dest = new Float32Array(MAX * 3), own = new Uint8Array(MAX);
+  B.toss = (a, b) => { const i = B.add(); if (i < 0) return; for (let k = 0; k < 3; k++) { px[i * 3 + k] = from[i * 3 + k] = a[k] + rand(-.1, .1); dest[i * 3 + k] = b[k] + rand(-.16, .16) * (k !== 1); } st[i] = GRAB; own[i] = 1; age[i] = rand(-.12, 0); kind[i] = 1; aK.needsUpdate = true; };
   B.clear = () => { for (let i = 0; i < MAX; i++) if (st[i]) B.remove(i); };
 
   function step(i, dt) {
@@ -62,11 +80,13 @@ export function createBalls(scene, W) {
       const gy = groundY(x, z) + R;
       if (y < gy) {
         y = gy; const imp = -vy; spin[i * 2] *= .3; spin[i * 2 + 1] = 0;
-        if (imp > 1.1) { const e = clamp(.42 - imp * .009, .16, .4); vy = imp * e; const f = .62; vx = vx * f + rand(-.25, .25); vz = vz * f + rand(-.25, .25); }
+        if (imp > 1.1) { const soft = areaAt(x, z), e = clamp(.42 - imp * .009, .16, .4) * (soft ? .62 : 1); vy = imp * e; const f = soft ? .46 : .62; vx = vx * f + rand(-.25, .25); vz = vz * f + rand(-.25, .25); }
         else { st[i] = ROLL; kind[i] = type[i] ? 2 : 0; aK.needsUpdate = true; vy = 0; }
       }
     } else {
-      const s = Math.hypot(vx, vz), d = 2.6 * dt; if (s <= d) { st[i] = REST; vx = vz = 0; } else { vx -= vx / s * d; vz -= vz / s * d; x += vx * dt; z += vz * dt; }
+      const a = areaAt(x, z); let fr = 2.6;
+      if (a) { const dx = a.gx - x, dz = a.gz - z, D = Math.hypot(dx, dz) + .01, p = PULL[B.gather] * Math.min(1, D / (a.r * .5)) * dt / D; vx += dx * p; vz += dz * p; fr = .30 + .8 * B.hash(i); }
+      const s = Math.hypot(vx, vz), d = fr * dt; if (s <= d) { st[i] = REST; vx = vz = 0; } else { vx -= vx / s * d; vz -= vz / s * d; x += vx * dt; z += vz * dt; }
       y = groundY(x, z) + R;
     }
     if (!type[i] || st[i] === ROLL || y < 3) {
@@ -82,8 +102,8 @@ export function createBalls(scene, W) {
       if (s === REST) { rest++; continue; }
       age[i] += dt; const j = i * 3;
       if (s === GRAB) {
-        const t = Math.min(1, age[i] / .22); if (t >= 1) { B.remove(i); continue; }
-        for (let k = 0; k < 3; k++) px[j + k] = from[j + k] + (hand[k] - from[j + k]) * t * t; px[j + 1] += Math.sin(t * 3.14) * .12; continue;
+        const o = own[i], t = clamp(age[i] / (o ? .42 : .22), 0, 1); if (t >= 1) { B.remove(i); continue; }
+        for (let k = 0; k < 3; k++) px[j + k] = from[j + k] + ((o ? dest[j + k] : hand[k]) - from[j + k]) * (o ? t : t * t); px[j + 1] += Math.sin(t * 3.14) * (o ? .5 : .12); continue;
       }
       if (s === FLY) fly++; else rest++;
       for (let k = 0; k < n && st[i] !== REST; k++) step(i, h);
@@ -94,17 +114,32 @@ export function createBalls(scene, W) {
     }
     B.flying = fly; B.resting = rest; aP.needsUpdate = true; U.uT.value += dt;
   };
-  // Launch towards the range from a bay. skill 0..1, len = range length
-  B.hit = (x, y, z, skill, len, aim) => {
-    const r = Math.random(); let sp, el, back = .17, dir = rand(-.06, .06) * (1.7 - skill), side = rand(-.05, .05) * (1.5 - skill);
-    const club = r < .4 ? 0 : r < .7 ? 1 : r < .9 ? 2 : 3;
-    sp = [27, 37, 47, 60][club] * rand(.84 + skill * .08, 1.0); el = [.62, .42, .3, .22][club] * rand(.92, 1.08); back = [.22, .2, .18, .15][club];
-    const cap = len < 170 ? 47 : len < 220 ? 56 : 66; sp = Math.min(sp * (len < 170 ? .88 : 1) * (.72 + skill * .36), cap * rand(.85, 1));
-    const m = Math.random(), bad = .42 - skill * .27; let q = 1;
-    if (m < bad * .5) { sp *= rand(.3, .65); el = rand(.03, .14); back = .02; q = 0; } else if (m < bad * .8) { sp *= rand(.45, .8); el = rand(.6, .95); q = .3; } else if (m < bad) { dir += rand(.18, .45) * (Math.random() < .75 ? 1 : -1); side = rand(.05, .12); q = .3; }
-    if (aim && Math.random() < aim.p) dir = Math.atan2(aim.x - x, z - aim.z) + rand(-.07, .07);
-    else dir += Math.atan2((LEFT + W.right) / 2 - x, [55, 80, 105, 130][club]);
-    const lim = .9; dir = clamp(dir, -lim, lim);
+  // the speed that carries a ball to a target: a quick trial flight, halving the guess each time
+  const flight = (sp, el, back, drop) => { let x = 0, y = 0, vx = Math.cos(el) * sp, vy = Math.sin(el) * sp; for (let k = 0; k < 220; k++) { const s = Math.hypot(vx, vy), kd = .00458 * s, kl = .0187 * back * s, ax = -kd * vx - kl * vy, ay = -kd * vy + kl * vx - 9.81; vx += ax * .04; vy += ay * .04; x += vx * .04; y += vy * .04; if (y < drop && vy < 0) break; } return x; };
+  const speedFor = (d, el, back, drop) => { let a = 6, b = 78; for (let i = 0; i < 8; i++) { const m = (a + b) / 2; flight(m, el, back, drop) < d ? a = m : b = m; } return (a + b) / 2; };
+  const bell = () => (Math.random() + Math.random() + Math.random() - 1.5) / .5; // about -3..3
+  // Launch towards the range from a bay. skill 0..1, loose 0..1 = how relaxed the crowd is, aim = {x, z, p, d}
+  B.hit = (x, y, z, skill, len, aim, loose = 0) => {
+    const r = Math.random(); let sp, el, back, dir, side, q = 1; const wide = (1.55 - skill) * (1 + loose * .8);
+    if (aim && aim.area && Math.random() < aim.p) { // a club that fits the target
+      const d = Math.hypot(aim.x - x, aim.z - z); el = lerp(.86, .27, smooth(18, 205, d)); back = lerp(.23, .15, smooth(30, 200, d)); sp = speedFor(d - 3 - d * .03, el, back, groundY(aim.x, aim.z) - y) * (1 + bell() * .034 * wide);
+      dir = Math.atan2(aim.x - x, z - aim.z) + bell() * .034 * wide; side = rand(-.018, .018) * wide;
+    } else {
+      const club = r < .4 ? 0 : r < .7 ? 1 : r < .9 ? 2 : 3;
+      sp = [27, 37, 47, 60][club] * rand(.84 + skill * .08, 1.0); el = [.62, .42, .3, .22][club] * rand(.92, 1.08); back = [.22, .2, .18, .15][club];
+      const cap = len < 170 ? 47 : len < 220 ? 56 : 66; sp = Math.min(sp * (len < 170 ? .88 : 1) * (.72 + skill * .36), cap * rand(.85, 1));
+      dir = rand(-.17, .17) * wide + Math.atan2((LEFT + W.right) / 2 - x, [70, 95, 120, 140][club]); side = rand(-.045, .045) * wide;
+      if (aim && !aim.area && Math.random() < aim.p) dir = Math.atan2(aim.x - x, z - aim.z) + rand(-.07, .07);
+    }
+    if (Math.random() < clamp(.36 - skill * .22 + loose * .20, .08, .6)) { // the shots nobody films
+      const m = Math.random(); q = .3;
+      if (m < .27) { sp *= rand(.3, .65); el = rand(.03, .14); back = .02; q = 0; } // topped along the ground
+      else if (m < .42) { sp *= rand(.45, .75); el = rand(.7, 1.05); } // popped up
+      else if (m < .62) { dir += rand(.35, 1.05); el *= rand(.4, .9); sp *= rand(.5, .92); } // shank, off to the right
+      else if (m < .81) { side = -rand(.05, .16); dir += rand(-.12, .18); } // hook
+      else { side = rand(.05, .16); dir -= rand(-.12, .18); } // slice
+    }
+    dir = clamp(dir, -1.1, 1.1);
     const i = B.launch(x, y + R, z, Math.sin(dir) * Math.cos(el) * sp, Math.sin(el) * sp, -Math.cos(dir) * Math.cos(el) * sp, back, side); return [i, q, sp];
   };
   // A shank from the course: comes over the right-hand net and drops near it

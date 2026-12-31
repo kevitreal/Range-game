@@ -1,13 +1,13 @@
 // Golfers and range hands: bodies modelled in Blender, posed here with a small skeleton, drawn as instances.
 import * as THREE from './three.js';
 import { pick, rand, clamp, lerp, smooth } from './gfx.js';
-import { pack } from './props.js';
+import { pack, propU, ROOM } from './props.js';
 
 const SKIN = [[1, .97, .95], [.95, .86, .78], [.74, .56, .45], [.5, .34, .26], [.27, .17, .125]], hex = (...a) => a.map(h => { const c = new THREE.Color(h).multiplyScalar(1.75); return [c.r, c.g, c.b]; });
 const SHIRT = hex('#eceae4', '#23457c', '#8e2723', '#2f6b5a', '#24272c', '#c98f3c', '#6f93bd', '#b86478', '#4d6b9a', '#7d9a6a', '#d8d2c2', '#3a3f4a'), PANT = hex('#a8946f', '#23262d', '#54585f', '#cfc9ba', '#2e3b52', '#6a5b47'), CAP = hex('#eeeeea', '#1b2740', '#7d2420', '#25262a', '#cbbd9c', '#1f4a38'), HAIR = hex('#2a1c13', '#4a3020', '#17130f', '#7c5b34', '#8a8882');
 const V3 = THREE.Vector3, Q4 = THREE.Quaternion, UP = new V3(0, 1, 0), FWD = new V3(0, 0, 1);
 export const STRIDE = 1.62, CONTACT = 1.32, crowd = { ready: null, list: [], group: new THREE.Group() };
-let H = null; const VAR = [], TW = 256, MAXI = 14;
+let H = null; const VAR = [], TW = 256, MAXI = 18;
 const mat = (c, f) => { const m = new THREE.Matrix4(); return m; };
 
 // ---------- poses
@@ -85,8 +85,12 @@ function idle(r, u, load) {
 function bend(r, u) { // stoop and pick a ball off the grass with the right hand
   const k = Math.sin(u * Math.PI), e = k * k * (3 - 2 * k); r.begin(); r.trunk(v(0, -.02 - .30 * e, -.16 * e), eul(.75 * e, .1 * e, 0), eul(1.35 * e, .35 * e, 0), eul(.95 * e, .1 * e, 0)); r.hang('L', .05 + .25 * e, .2, .15); const S = r.shoulder('R'), t = v(-.10, .13, .48), a = v(-.27, .84, .1), W = a.lerp(t, e); r.arm('R', W, r.hold('R', v(.3, -.5 * e - .2, 1), v(.8, -.6 * e, -.2)), v(-.6, .2, -1)); r.legs('L', v(.1, 0, .13 * 1), .1, 0); r.legs('R', v(-.11, 0, -.16), -.15, .5 * e);
 }
+function sit(r, u) { // on a sofa, leaning back a little, looking out at the range
+  const a = u * 2 * Math.PI, s = Math.sin(a), b = Math.sin(a * 2 + 1), k = r.k; r.begin(); r.trunk(v(0, -(r.J.hips.y - .60), 0), eul(-.10, .03 * s, 0), eul(-.16 + .02 * b, .10 * Math.sin(a + .6), .02 * s), eul(.02 + .06 * b, .5 * Math.sin(a + 1.2), 0));
+  for (const c of 'LR') { const g = c === 'L' ? 1 : -1, S = r.shoulder(c), W = v(g * .20, .68, .34 + (c === 'L' ? .04 : -.02)); r.arm(c, W, r.hold(c, v(-g * .5, -.05, 1), v(g * .15, -1, 0)), v(g * .7, -.4, -1)); r.legs(c, v(g * (.13 + .03 * s * (c === 'L' ? 1 : 0)), 0, .56 + (c === 'L' ? .05 : -.03)), g * .16, 0, v(g * .08, .8, 1)); }
+}
 // clip table: [frames, builder]
-const FR = 40, CL = { swing: [Math.round(3.24 * FR), (r, i) => swing(r, i / FR, 0)], wag: [24, (r, i) => swing(r, 0, Math.sin(i / 24 * 6.283))], walk: [36, (r, i) => walk(r, i / 36)], walkB: [36, (r, i) => walk(r, i / 36, 1)], idle: [96, (r, i) => idle(r, i / 96)], idleB: [96, (r, i) => idle(r, i / 96, 1)], bend: [24, (r, i) => bend(r, i / 23)] }; let total = 0; for (const k in CL) { CL[k].push(total); total += CL[k][0]; }
+const FR = 40, CL = { swing: [Math.round(3.24 * FR), (r, i) => swing(r, i / FR, 0)], wag: [24, (r, i) => swing(r, 0, Math.sin(i / 24 * 6.283))], walk: [36, (r, i) => walk(r, i / 36)], walkB: [36, (r, i) => walk(r, i / 36, 1)], idle: [96, (r, i) => idle(r, i / 96)], idleB: [96, (r, i) => idle(r, i / 96, 1)], bend: [24, (r, i) => bend(r, i / 23)], sit: [96, (r, i) => sit(r, i / 96)] }; let total = 0; for (const k in CL) { CL[k].push(total); total += CL[k][0]; }
 
 function bake(d) {
   const r = new Rig(d), B = H.bones, W = B.length * 3, A = new Float32Array(W * 4 * total); for (const k in CL) { const [n, f, o] = CL[k]; for (let i = 0; i < n; i++) { const club = f(r, i), hb = new THREE.Matrix4(), g = r.g.L, p = g.p.clone().sub(r.J.handL).applyQuaternion(r.R.handL).add(r.P.handL); hb.makeTranslation(p.x, p.y - .012, p.z); r.write(A, (o + i) * W * 4, B, club || null, hb); } }
@@ -110,9 +114,9 @@ async function load() {
       g.setAttribute('position', at(Int16Array, l.pos, l.n, 4)); g.setAttribute('normal', at(Int8Array, l.nrm, l.n, 4)); g.setAttribute('uv', at(Uint16Array, l.uv, l.n, 2)); g.setAttribute('bI', at(Uint8Array, l.bi, l.n, 4)); g.setAttribute('bW', at(Uint8Array, l.bw, l.n, 4)); g.setAttribute('rg', at(Uint8Array, l.rg, l.n, 4)); g.setIndex(new THREE.BufferAttribute(new Uint16Array(b, l.ix, l.i), 1));
       const m = new THREE.MeshStandardMaterial({ map: col, normalMap: nra, roughness: .85, metalness: 0 });
       m.onBeforeCompile = s => {
-        inject(s, bt); s.vertexShader = s.vertexShader.replace('mat4 sM=skinM();vec3 transformed=(sM*vec4(position,1.)).xyz', `mat4 sM=skinM();vec3 transformed=(sM*vec4(position*${H.q.toFixed(2)},1.)).xyz`);
-        s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vT;varying float vRg;').replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb*=vT;float pAO=texture2D(normalMap,vMapUv).b;').replace('#include <roughnessmap_fragment>', 'float roughnessFactor=vRg<1.5?.52:vRg>6.5?.35:vRg>4.5?.6:.9;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=vRg>6.5?.55:0.;')
-          .replace('#include <normal_fragment_maps>', `vec3 mN=texture2D(normalMap,vNormalMapUv).xyz*2.-1.;mN.y=-mN.y;mN.z=sqrt(max(.05,1.-dot(mN.xy,mN.xy)));normal=normalize(tbn*mN);`).replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse*=pAO;reflectedLight.indirectSpecular*=pAO*.7;reflectedLight.directDiffuse*=mix(1.,pAO,.35);');
+        Object.assign(s.uniforms, { uNight: propU.uNight, uRoom: propU.uRoom }); inject(s, bt); s.vertexShader = s.vertexShader.replace('varying float vRg;', 'varying float vRg;varying vec3 vWp;').replace('#include <project_vertex>', 'vWp=(instanceMatrix*vec4(transformed,1.)).xyz;\n#include <project_vertex>'); s.vertexShader = s.vertexShader.replace('mat4 sM=skinM();vec3 transformed=(sM*vec4(position,1.)).xyz', `mat4 sM=skinM();vec3 transformed=(sM*vec4(position*${H.q.toFixed(2)},1.)).xyz`);
+        s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vT;varying float vRg;uniform float uNight;' + ROOM).replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb*=vT;float pAO=texture2D(normalMap,vMapUv).b;').replace('#include <roughnessmap_fragment>', 'float roughnessFactor=vRg<1.5?.52:vRg>6.5?.35:vRg>4.5?.6:.9;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=vRg>6.5?.55:0.;')
+          .replace('#include <normal_fragment_maps>', `vec3 mN=texture2D(normalMap,vNormalMapUv).xyz*2.-1.;mN.y=-mN.y;mN.z=sqrt(max(.05,1.-dot(mN.xy,mN.xy)));normal=normalize(tbn*mN);`).replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=diffuseColor.rgb*room(uNight)*pAO;').replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse*=pAO;reflectedLight.indirectSpecular*=pAO*.7;reflectedLight.directDiffuse*=mix(1.,pAO,.35);');
       };
       const im = new THREE.InstancedMesh(g, m, MAXI), dm = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); dm.onBeforeCompile = s => { inject(s, bt, 1); s.vertexShader = s.vertexShader.replace('vec4(position,1.)', `vec4(position*${H.q.toFixed(2)},1.)`); }; im.customDepthMaterial = dm;
       im.A = {}; for (const [n, k] of [['aA', 4], ['cSkin', 3], ['cTop', 3], ['cLeg', 3], ['cHat', 3], ['cHair', 3]]) { const a = im.A[n] = new THREE.InstancedBufferAttribute(new Float32Array(MAXI * k), k); if (n === 'aA') a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, a); }
@@ -132,6 +136,7 @@ export const colour = (...h) => hex(...h)[0];
 const set = (p, c, i) => { const k = CL[c]; p.f = k[2] + (i | 0) % k[0]; };
 export function walkPose(p, t) { const u = t / 6.2832; set(p, p.golfer ? 'walk' : 'walkB', (u - Math.floor(u)) * 36); }
 export function standPose(p, t) { const u = t / 5.2 + p.ph; set(p, p.golfer ? 'idle' : 'idleB', (u - Math.floor(u)) * 96); }
+export function sitPose(p, t) { const u = t / 7 + p.ph; set(p, 'sit', (u - Math.floor(u)) * 96); }
 export function bendPose(p, k) { set(p, 'bend', clamp(k, 0, 1) * 23); }
 export function setGolf(p, on) { p.on = on; }
 export function swingPose(p, t, wag = 0) { if (wag) set(p, 'wag', ((Math.asin(clamp(wag, -1, 1)) / 6.283 + 1) % 1) * 24); else set(p, 'swing', clamp(t * FR, 0, CL.swing[0] - 1)); }
