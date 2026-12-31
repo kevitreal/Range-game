@@ -10,7 +10,7 @@ On an iPhone, open the link in Safari, tap Share, then **Add to Home Screen**. O
 
 | | Phone | Keyboard |
 | --- | --- | --- |
-| Walk | Left thumb | W A S D |
+| Walk | Left thumb, push sideways to turn | W A S D |
 | Look | Right thumb | Drag the mouse |
 | Run (uses stamina) | Run button | Hold Shift |
 | Shop | Shop button | B |
@@ -26,6 +26,6 @@ Plain web files with no build step: open `index.html` through any web server.
 
 - `js/`: the game. `world.js` is the place, `people.js` the golfers, `props.js` the models, `extras.js` the cart, drop-offs, crew, parties and weather, `data.js` every price and upgrade.
 - `js/three.js`: the [three.js](https://threejs.org) 3D library (MIT license).
-- `assets/`: models and textures made in Blender. Body shapes come from [MakeHuman](https://static.makehumancommunity.org) (CC0). The typeface is [Geist](https://github.com/vercel/geist-font) (SIL Open Font License).
+- `assets/`: models and textures made in Blender. Body shapes come from [MakeHuman](https://static.makehumancommunity.org) (CC0). The typefaces are [Geist](https://github.com/vercel/geist-font) and [Playball](https://github.com/googlefonts/play-ball) (both SIL Open Font License).
 - `art/`: the scripts that make everything in `assets/`.
 - `sw.js`: keeps a copy on the phone for offline play. The version number inside must change with every release.

@@ -110,7 +110,7 @@ def mat(p,new):
     # rubber ball tray with range balls
     p.box(.46,.02,.34,(2.58,.06,.62),col=BLK,rough=.8);r=np.random.default_rng(5)
     for sx,sz,w,d in((0,-.16,.46,.025),(0,.16,.46,.025),(-.22,0,.025,.34),(.22,0,.025,.34)):p.box(w,.075,d,(2.58+sx,.09,.62+sz),col=BLK,rough=.8,bev=.008)
-    for i in range(17):x=-.17+(i%6)*.068;z=-.105+(i//6)*.1;p.sph(.0214,(2.58+x+r.uniform(-.01,.01),.092,.62+z+r.uniform(-.015,.015)),10,7,col='#e9e8e2',rough=.35)
+    for i in range(17):x=-.17+(i%6)*.068;z=-.105+(i//6)*.1;p.sph(.0214,(2.58+x+r.uniform(-.01,.01),.092,.62+z+r.uniform(-.015,.015)),7,5,col='#e9e8e2',rough=.35)
 @prop
 def matold(p):mat(p,0)
 @prop

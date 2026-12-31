@@ -3,7 +3,7 @@ import sys;sys.path.insert(0,'/home/user/art')
 from bl import *
 import importlib,json,time
 mod=importlib.import_module(sys.argv[1]);names=sys.argv[2:] or list(mod.ALL);t0=time.time();s=reset(spp=32,denoise=False);world((1,1,1),1.);R=s.render.bake;buf=bytearray();H={}
-NOGROUND={'drum','gang','steer','armL','armR','ball','tube','scoop','bucket1','bucket2','basket','hopper','deck','pipe','rock','boat','dock','wheel','flagc'}
+NOGROUND={'robot','rwheel','tow','slats','roof','board','monitor','sofa0','sofa1','table','drum','gang','steer','armL','armR','ball','tube','scoop','bucket1','bucket2','basket','hopper','deck','pipe','rock','boat','dock','wheel','flagc'}
 def put(a):
     while len(buf)%4:buf.append(0)
     o=len(buf);buf.extend(a.tobytes());return o
