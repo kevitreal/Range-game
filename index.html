@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Range Picker</title>
+<meta name="claude:search" content="A first-person 3D phone game about working a golf driving range beside a mountain lake. You walk or run the grass collecting golf balls, carry them back to the ball dispenser, earn money from golfers buying buckets, and buy better picking gear and range upgrades. Landscape, realistic scale, incremental upgrades, rare stray balls to find. Also known as a golf ball collector or driving range simulator.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0a0f12">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Range Picker">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icons/icon-192.png"><link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="preload" href="assets/geist.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/cover.webp" as="image">
+<link rel="stylesheet" href="style.css"></head><body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <symbol id="i-disp" viewBox="0 0 24 24"><path d="M5 9h14v11H5zM7 9V6.5A2.5 2.5 0 0 1 9.5 4h5A2.5 2.5 0 0 1 17 6.500V9M8.5 16h7" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/><circle cx="10" cy="12.5" r="1.1" fill="currentColor"/><circle cx="14" cy="12.5" r="1.1" fill="currentColor"/></symbol>
+  <symbol id="i-buck" viewBox="0 0 24 24"><path d="M5 9.500h14l-1.7 10.500H6.700zM5.5 9.500C5.5 5.5 8.5 3.5 12 3.500s6.5 2 6.5 6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/></symbol>
+  <symbol id="i-run" viewBox="0 0 24 24"><path d="M13.490 5.480c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm-3.6 13.9 1-4.4 2.1 2v6h2v-7.500l-2.1-2 .6-3c1.3 1.5 3.3 2.5 5.5 2.500v-2c-1.9 0-3.5-1-4.3-2.400l-1-1.600c-.4-.6-1-1-1.7-1-.3 0-.5.1-.8.1l-5.2 2.200v4.700h2v-3.400l1.8-.7-1.6 8.1-4.9-1-.4 2z" fill="currentColor"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M5 8.500h14M5 15.500h14" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
+  <symbol id="i-cart" viewBox="0 0 24 24"><path d="M5 5h12M6.5 5v8M15.5 5l2 8M3.5 13h17v3.500h-17z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/><circle cx="7.5" cy="18" r="1.9" fill="currentColor"/><circle cx="16.5" cy="18" r="1.9" fill="currentColor"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M19.5 14.500A8 8 0 0 1 9.5 4.500a8 8 0 1 0 10 10z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></symbol>
+</defs></svg>
+<div id="stage">
+  <canvas id="c"></canvas><div id="vig"></div>
+  <div id="hud" hidden>
+    <div id="tl">
+      <div id="money"><b id="cash">$0</b><span id="gain"></span></div>
+      <div id="stock" class="meter"><svg><use href="#i-disp"/></svg><span class="sr">Balls in the dispenser</span><b id="snum">0</b><div class="bar"><i id="sbar"></i></div></div>
+      <div id="load" class="meter"><svg><use href="#i-buck"/></svg><span class="sr">Balls you are carrying</span><b id="cnum">0 / 15</b><div class="bar"><i id="cbar"></i></div></div>
+    </div>
+    <div id="top"><div id="clock" hidden></div><button id="bShop" class="hb">Shop<i id="dot" hidden></i></button><button id="bMenu" class="hb sq" aria-label="Pause"><svg><use href="#i-menu"/></svg></button></div>
+    <div id="msgs"><div id="hint"></div><div id="toasts"></div></div>
+    <div id="mark"><span></span><svg viewBox="0 0 24 24"><path d="M12 5 20.5 18.500H3.500Z" fill="currentColor"/></svg></div>
+    <div id="joy"><i></i></div><div id="acts"></div>
+    <button id="run" aria-label="Run"><svg class="ring" viewBox="0 0 80 80"><circle cx="40" cy="40" r="36.5"/><circle id="stam" cx="40" cy="40" r="36.5" pathLength="100"/></svg><svg class="ic"><use href="#i-run"/></svg></button>
+    <div id="flash"></div>
+  </div>
+  <div id="cover"></div><div id="menu"><div id="fade"></div><div class="mbox"><h1>Range Picker</h1><p id="mtext">Pick up the balls, fill the dispenser, grow the range.</p>
+    <button id="bPlay" class="btn big" disabled><i id="lbar"></i><span>Loading</span></button>
+    <nav id="mnav" hidden><button data-go="shop">Upgrades</button><button data-go="album">Ball album</button><button data-go="set">Settings</button></nav></div></div>
+  <div id="panel" hidden><header><nav id="tabs"></nav><b id="pcash"></b><button id="bClose" class="hb sq" aria-label="Close"><svg><use href="#i-x"/></svg></button></header><div id="list"></div></div>
+  <div id="sheet" hidden></div>
+</div>
+<script type="module" src="js/main.js"></script>
+</body></html>
