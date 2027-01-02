@@ -12,12 +12,12 @@ import { loadLocal, loadCloud, save, holdCloud, code, decode, keep } from './sav
 import { prog } from './props.js';
 
 const $ = id => document.getElementById(id), stage = $('stage'), money = v => '$' + (v < 100 && v % 1 ? v.toFixed(2) : Math.floor(v).toLocaleString('en-US'));
-const opt = Object.assign({ view: 'wide', sens: 1, gfx: 'auto', sound: 1 }, (() => { try { return JSON.parse(localStorage.getItem('range-picker-options')) || {}; } catch { return {}; } })()), keepOpt = () => { try { localStorage.setItem('range-picker-options', JSON.stringify(opt)); } catch { } };
+const opt = Object.assign({ view: 'wide', sens: 1, gfx: 'auto', sound: 1, fps: 0 }, (() => { try { return JSON.parse(localStorage.getItem('range-picker-options')) || {}; } catch { return {}; } })()), keepOpt = () => { try { localStorage.setItem('range-picker-options', JSON.stringify(opt)); } catch { } };
 const DROP = { x: DISP.x, z: DISP.z - 1.5 };
 
 // ---------- engine
 const renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: true, powerPreference: 'high-performance' });
-renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.02; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.02; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false;
 const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(56, 2, .07, 4000), rig = new THREE.Group(), neck = new THREE.Group();
 scene.add(rig, crowd.group); rig.add(neck); neck.add(cam); neck.position.y = 1.66;
 const W = createWorld(scene, renderer), B = createBalls(scene, W), V = createView(rig, cam), streaks = createStreaks(scene);
@@ -284,7 +284,7 @@ function runHud() { const b = $('run'), on = G.mode === 'walk'; b.hidden = !on; 
 G.input = input;
 
 // ---------- frame
-const vs = new THREE.Vector3(), buf = new THREE.Vector2(); let lastT = 0, saveT = 0, hudT = 0;
+const vs = new THREE.Vector3(), buf = new THREE.Vector2(); let lastT = 0, saveT = 0, hudT = 0, shN = 1; const shP = new THREE.Vector3(0, -99, 0);
 function tick(dt) {
   if (G.mode === 'cart') G.ext.drive(dt); else walk(dt);
   fullT -= dt; golfers(dt); B.update(dt, V.hand); collect(dt); deposit(dt); strays(dt); for (const f of G.hooks.update) f(dt); hints(dt);
@@ -296,16 +296,28 @@ function render(dt) {
   if (P.shake > 0) { P.shake = Math.max(0, P.shake - dt * 2.4); cam.rotation.z = Math.sin(P.shake * 40) * .05 * P.shake; } else cam.rotation.z = playing && G.mode === 'walk' ? P.roll || 0 : 0;
   streaks.update(dt, playing && G.mode === 'walk' ? P.rf || 0 : 0, cam.aspect); W.update(dt, rig.position); cam.updateWorldMatrix(true, false); drawPeople(cam, Q.lvl > 1 ? .5 : 1); renderer.getDrawingBufferSize(buf); const U = B.U;
   U.uF.value = buf.y / 2 / Math.tan(cam.fov * Math.PI / 360); U.uMin.value = 2.7 * buf.y / vh; U.uSun.value.copy(W.sunDir).transformDirection(cam.matrixWorldInverse.copy(cam.matrixWorld).invert()); U.uSC.value.copy(W.sun.color).multiplyScalar(W.sun.intensity * .3); U.uAmb.value.copy(W.hemi.color).multiplyScalar(W.hemi.intensity * .33); U.fogColor.value.copy(scene.fog.color); U.fogNear.value = scene.fog.near; U.fogFar.value = scene.fog.far;
+  // shadows are redrawn every second frame; every frame in the cart, after a jump, and when the detail changes
+  if (shN++ & 1 || G.mode === 'cart' || !W.sun.shadow.map || shP.distanceToSquared(rig.position) > .25) { renderer.shadowMap.needsUpdate = true; shP.copy(rig.position); shN = 0; }
   renderer.render(scene, cam);
 }
 G.render = render;
+// the speed display: how smoothly the last five seconds ran, for a screenshot
+const spd = [], PIC = ['Full', 'High', 'Medium', 'Low', 'Lowest']; let spdT = 0, spdOn = false;
+function speed(ms, live) {
+  if (!live) { spdOn = false; return; } if (!spdOn) { spdOn = true; return; } // the first frame after a pause counts the pause too
+  spd.push(ms); let sum = 0; for (let i = spd.length - 1; i >= 0; i--) { sum += spd[i]; if (sum > 5000) { spd.splice(0, i); break; } }
+  if (!opt.fps || (spdT += ms) < 500) return; spdT = 0; const s = speed.now(); $('fpsN').textContent = s.avg; $('fpsL').textContent = `Slowest moments ${s.low}`; $('fpsP').textContent = `Picture ${PIC[Q.lvl].toLowerCase()}, ${renderer.domElement.width} × ${renderer.domElement.height}`;
+}
+speed.now = () => { const a = [...spd].sort((x, y) => y - x), k = Math.max(1, Math.round(a.length * .05)), m = l => l.reduce((x, y) => x + y, 0) / l.length; return { avg: Math.round(1000 / m(a)), low: Math.round(1000 / m(a.slice(0, k))) }; };
+G.speed = speed;
 function quality(ms) { // step detail down on slower phones
   Q.t += ms; if (++Q.n < 90 || opt.gfx !== 'auto') return; const a = Q.t / Q.n; Q.t = Q.n = 0; if (a < 23 || Q.lvl > 3 || G.noQ) return; Q.lvl++;
   if (Q.lvl === 1) Q.pr = Math.min(Q.pr, 1.5); else if (Q.lvl === 2) W.setQuality(0); else if (Q.lvl === 3) Q.pr = 1; else { W.sun.castShadow = false; } resize();
 }
 function frame(t) {
-  requestAnimationFrame(frame); const ms = Math.min(100, t - lastT), dt = Math.min(.05, ms / 1000); lastT = t; if (G.hold || !ready) return;
+  requestAnimationFrame(frame); const raw = t - lastT, ms = Math.min(100, raw), dt = Math.min(.05, ms / 1000); lastT = t; if (G.hold || !ready) return;
   const over = !$('panel').hidden || !$('sheet').hidden, paused = over || (playing && G.busy);
+  speed(raw, playing && !paused);
   if (playing && !paused) { tick(dt); marker(); quality(ms); if ((hudT += dt) > .08) { hudT = 0; hud(); runHud(); } }
   else if (!playing) { idle(dt); }
   if (!paused) render(dt);
@@ -332,12 +344,12 @@ function showMenu(on) { playing = !on; if (!on) away(); $('menu').hidden = !on; 
 const top = (() => { try { return window.self === window.top; } catch { return false; } })(), app = matchMedia('(display-mode:standalone),(display-mode:fullscreen)').matches || navigator.standalone, ios = /iP(hone|ad|od)/.test(navigator.userAgent), touch = matchMedia('(pointer:coarse)').matches;
 $('bPlay').onclick = () => { unlock(); if (!ready) return; if (top && touch && !app && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).then(() => screen.orientation?.lock?.('portrait')).catch(() => { }); showMenu(false); };
 $('mnav').onclick = e => { const g = e.target.dataset.go; if (!g) return; unlock(); if (g === 'set') settings(); else openShop(g === 'album' ? 'Album' : tab === 'Album' ? 'Gear' : tab); };
-function applyOpt() { setSound(!!opt.sound); if (opt.gfx === 'high') { Q.pr = Math.min(devicePixelRatio || 1, 2.5); Q.lvl = 0; W.setQuality(1); } else if (opt.gfx === 'low') { Q.pr = 1; Q.lvl = 3; W.setQuality(0); } else if (Q.lvl > 2) { Q.pr = 1.5; Q.lvl = 1; W.setQuality(1); } resize(); }
+function applyOpt() { $('fps').hidden = !opt.fps; setSound(!!opt.sound); if (opt.gfx === 'high') { Q.pr = Math.min(devicePixelRatio || 1, 2.5); Q.lvl = 0; W.setQuality(1); } else if (opt.gfx === 'low') { Q.pr = 1; Q.lvl = 3; W.setQuality(0); } else if (Q.lvl > 2) { Q.pr = 1.5; Q.lvl = 1; W.setQuality(1); } resize(); }
 function settings(msg) {
   const el = (t, x, c) => { const e = document.createElement(t); if (x) e.textContent = x; if (c) e.className = c; return e; }, sh = $('sheet'), row = (t, d, ...r) => { const o = el('div', '', 'row'), k = el('div'); k.append(el('h2', t)); if (d) k.append(el('p', d)); o.append(k, ...r); return o; };
-  const seg = (key, l) => { const o = el('div', '', 'seg'); for (const [v, t] of l) { const b = el('button', t, opt[key] === v ? 'on' : ''); b.onclick = () => { opt[key] = v; keepOpt(); applyOpt(); for (const c of o.children) c.className = c === b ? 'on' : ''; }; o.append(b); } return o; }, bt = (t, f, c = '') => { const b = el('button', t, 'btn ' + c); b.onclick = () => f(b); return b; };
+  const last = opt.fps && spd.length > 30 ? speed.now() : null, seg = (key, l) => { const o = el('div', '', 'seg'); for (const [v, t] of l) { const b = el('button', t, opt[key] === v ? 'on' : ''); b.onclick = () => { opt[key] = v; keepOpt(); applyOpt(); for (const c of o.children) c.className = c === b ? 'on' : ''; }; o.append(b); } return o; }, bt = (t, f, c = '') => { const b = el('button', t, 'btn ' + c); b.onclick = () => f(b); return b; };
   const hd = el('header'), x = $('bClose').cloneNode(true); x.id = 'sClose'; x.onclick = () => { sh.hidden = true; }; hd.append(el('h1', 'Settings'), x); const tx = el('textarea'); tx.placeholder = 'Paste a save code here'; tx.hidden = true; tx.setAttribute('aria-label', 'Save code'); let sure = false;
-  sh.replaceChildren(hd, row('Sound', '', seg('sound', [[1, 'On'], [0, 'Off']])), row('Look speed', 'How fast the view turns with your thumb', seg('sens', [[.7, 'Slow'], [1, 'Normal'], [1.45, 'Fast']])), row('View', 'How much of the range you see at once', seg('view', [['close', 'Close'], ['wide', 'Wide'], ['max', 'Widest']])), row('Graphics', 'Auto lowers detail if your phone slows down', seg('gfx', [['auto', 'Auto'], ['high', 'High'], ['low', 'Low']])),
+  sh.replaceChildren(hd, row('Sound', '', seg('sound', [[1, 'On'], [0, 'Off']])), row('Look speed', 'How fast the view turns with your thumb', seg('sens', [[.7, 'Slow'], [1, 'Normal'], [1.45, 'Fast']])), row('View', 'How much of the range you see at once', seg('view', [['close', 'Close'], ['wide', 'Wide'], ['max', 'Widest']])), row('Graphics', 'Auto lowers detail if your phone slows down', seg('gfx', [['auto', 'Auto'], ['high', 'High'], ['low', 'Low']])), row('Speed display', last ? `Last 5 seconds: ${last.avg} frames a second, slowest moments ${last.low}` : 'Shows how smoothly the game runs while you play. 60 is very smooth.', seg('fps', [[0, 'Off'], [1, 'On']])),
     row('Move your progress', msg || 'Copy a code here, then paste it on another phone or browser', bt('Copy code', async b => { const c = code(snapshot()); try { await navigator.clipboard.writeText(c); b.textContent = 'Copied'; } catch { tx.hidden = false; tx.value = c; tx.select(); b.textContent = 'Copy the text below'; } }), bt('Paste code', b => { if (tx.hidden || !tx.value.trim()) { tx.hidden = false; tx.value = ''; tx.focus(); b.textContent = 'Load it'; b.classList.add('on'); return; } const d = decode(tx.value); if (!d) { settings('That code did not work. Copy the whole code and try again.'); return; } if (G.mode === 'cart') G.ext.leave(); hideSelf(false); setup(d); save(snapshot(), true); hideSelf(true); $('mtext').textContent = line(); setPlay('Continue'); settings('Progress loaded.'); })), tx,
     row('Start over', 'Erases everything you have earned', bt('Erase progress', b => { if (!sure) { sure = true; b.textContent = 'Tap again to erase'; return; } if (G.mode === 'cart') G.ext.leave(); hideSelf(false); setup(null); save(snapshot(), true); showMenu(false); })));
   sh.hidden = false;
