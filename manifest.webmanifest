@@ -1,6 +1,6 @@
 {
- "name": "Range Picker",
- "short_name": "Range Picker",
+ "name": "Ball Collector",
+ "short_name": "Ball Collector",
  "description": "Collect golf balls, fill the dispenser, grow the range.",
  "start_url": "./",
  "scope": "./",

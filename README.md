@@ -1,4 +1,4 @@
-# Range Picker
+# Ball Collector
 
 A first-person 3D game about running a golf driving range beside a mountain lake. Walk or run the grass, pick up balls, fill the dispenser, get paid by the golfers, and buy better gear.
 
