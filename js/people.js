@@ -140,11 +140,11 @@ export function sitPose(p, t) { const u = t / 7 + p.ph; set(p, 'sit', (u - Math.
 export function bendPose(p, k) { set(p, 'bend', clamp(k, 0, 1) * 23); }
 export function setGolf(p, on) { p.on = on; }
 export function swingPose(p, t, wag = 0) { if (wag) set(p, 'wag', ((Math.asin(clamp(wag, -1, 1)) / 6.283 + 1) % 1) * 24); else set(p, 'swing', clamp(t * FR, 0, CL.swing[0] - 1)); }
-const cp = new V3(), pp = new V3(), M = new THREE.Matrix4();
+const cp = new V3(), cd = new V3(), pp = new V3(), M = new THREE.Matrix4();
 export function drawPeople(cam, far = 1) {
-  if (!VAR.length) return; cam.getWorldPosition(cp); for (const S of VAR) if (S) for (const l of S.lod) l.count = 0;
+  if (!VAR.length) return; cam.getWorldPosition(cp); cam.getWorldDirection(cd); for (const S of VAR) if (S) for (const l of S.lod) l.count = 0;
   for (const p of crowd.list) {
-    if (!p.g.parent) continue; const S = VAR[p.v]; if (!S) continue; p.g.getWorldPosition(pp); const d = pp.distanceTo(cp), im = S.lod[d > 13 * far ? 1 : 0], i = im.count; if (i >= MAXI) continue; im.count++;
+    if (!p.g.parent) continue; const S = VAR[p.v]; if (!S) continue; p.g.getWorldPosition(pp); const d = pp.distanceTo(cp); if (d > 9 && (pp.x - cp.x) * cd.x + (pp.y - cp.y) * cd.y + (pp.z - cp.z) * cd.z < -6) continue; const im = S.lod[d > 13 * far ? 1 : 0], i = im.count; if (i >= MAXI) continue; im.count++;
     p.g.updateMatrix(); im.setMatrixAt(i, p.g.matrix); const A = im.A; A.aA.setXYZW(i, p.f, p.on ? 1 : 0, p.golfer ? 0 : 1, 0); A.cSkin.setXYZ(i, ...p.skin); A.cTop.setXYZ(i, ...p.top); A.cLeg.setXYZ(i, ...p.leg); A.cHat.setXYZ(i, ...p.hat); A.cHair.setXYZ(i, ...p.hair);
   }
   for (const S of VAR) if (S) for (const l of S.lod) { l.visible = l.count > 0; if (l.count) { l.instanceMatrix.needsUpdate = true; for (const k in l.A) l.A[k].needsUpdate = true; } }

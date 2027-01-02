@@ -1,6 +1,6 @@
 // The place: sky, mountains, lake, ground, grass, trees, lodge, bays, dispenser.
 import * as THREE from './three.js';
-import { rng, clamp, lerp, smooth, merge, mesh, box, cyl, sph, sign, noiseTex } from './gfx.js';
+import { rng, clamp, lerp, smooth, merge, mesh, box, cyl, sph, sign, noiseTex, canvasTex } from './gfx.js';
 import { loadTex, loadSet, loadTiles, SETS, put, PM, PM2, propU, base } from './props.js';
 
 export const YD = .9144, LEFT = -34, BAY0 = -12, BAYW = 3, LAKE = -9;
@@ -45,6 +45,9 @@ vec3 skyAll(vec3 d,float b){vec3 c=skyBase(d);if(d.y>-.01)c=clouds(d,c,b);
 if(uNight>.01&&d.y>.05){vec3 g=floor(d*210.);float r=fract(sin(dot(g,vec3(12.98,78.2,37.7)))*43758.5);c+=step(.9985,r)*uNight*(1.-uGrey)*.5*smoothstep(.05,.3,d.y);}
 vec4 p=pano(d,b);return mix(c,p.rgb,p.a);}`;
 const OUT = '\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n';
+
+// a small smooth ball with the same attributes as the modelled props; unit radius matches the detailed one
+const dotBall = () => { const g = new THREE.IcosahedronGeometry(1, 2), n = g.attributes.position.count, u8 = (a, b, c, d) => { const t = new Uint8Array(n * 4); for (let i = 0; i < n; i++) t.set([a, b, c, d], i * 4); return new THREE.BufferAttribute(t, 4, true); }; g.setAttribute('pu', g.attributes.uv); g.setAttribute('pc', u8(238, 237, 230, 171)); g.setAttribute('pl', u8(0, 0, 0, 255)); g.userData.keep = 1; return g; };
 
 export function createWorld(scene, renderer) {
   const W = { rects: [], group: null, sunDir: new THREE.Vector3(.5, .7, .35), trees: [] }, noise = noiseTex(256, 6, 7), T = {}; W.noise = noise;
@@ -123,7 +126,7 @@ export function createWorld(scene, renderer) {
     const nx = 190, nz = 210, P = new Float32Array((nx + 1) * (nz + 1) * 3), N = new Float32Array(P.length), I = [], f = (t, a, b) => { const s = Math.sign(t), u = Math.abs(t); return s * (a * u + b * u * u * u); };
     for (let j = 0, k = 0; j <= nz; j++) for (let i = 0; i <= nx; i++, k += 3) { const x = 6 + f(i / nx * 2 - 1, 90, 270), z = -60 + f(j / nz * 2 - 1, 150, 210), e = .6, y = groundY(x, z), a = groundY(x + e, z) - groundY(x - e, z), b = groundY(x, z + e) - groundY(x, z - e), l = Math.hypot(a, 2 * e, b); P[k] = x; P[k + 1] = z > -4.6 && Math.abs(x) < 60 ? Math.min(y, -.012) : y; P[k + 2] = z; N[k] = -a / l; N[k + 1] = 2 * e / l; N[k + 2] = -b / l; }
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const a = j * (nx + 1) + i, b = a + nx + 1; I.push(a, b, a + 1, a + 1, b, b + 1); }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setIndex(I); ground = new THREE.Mesh(g, gm); ground.receiveShadow = true; ground.frustumCulled = false; scene.add(ground);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setIndex(I); ground = new THREE.Mesh(g, gm); ground.receiveShadow = true; ground.frustumCulled = false; ground.renderOrder = 3; scene.add(ground); // after everything that stands on it, so hidden grass is never painted
   };
 
   // ---- tufts of grass around the player
@@ -134,6 +137,7 @@ export function createWorld(scene, renderer) {
     vertexShader: `attribute vec4 off;attribute vec2 tu;uniform vec3 uP,uS,uA,uSun;uniform float uT,uBayR;uniform vec4 uR;uniform vec4 uG[2];uniform vec3 uPut;uniform sampler2D uN;uniform float uCS;varying vec3 vC;${GY}${GRASS}${CSH}
     void main(){vec2 w=uP.xz+mod(off.xy-uP.xz,${SZ}.)-${SZ / 2};float d=length(w-uP.xz);float inR=step(uR.x,w.x)*step(w.x,uR.y)*step(-uR.z,w.y);float k=1.-smoothstep(${SZ * .30},${SZ * .5},d);
     if(w.y>-.45||(w.x<-13.&&w.y>-4.75)||length(w-uPut.xy)<uPut.z)k=0.;float gr=0.;for(int i=0;i<2;i++)if(uG[i].w>.5){if(fract(uG[i].w)>.1&&length(w-uG[i].xy-uG[i].z*vec2(-.9091,.9394))<1.36)k=0.;float q=length(w-uG[i].xy);if(q<uG[i].z)k*=uG[i].w>1.5?0.:.45;else if(uG[i].w>1.5&&q<uG[i].z*1.9)k*=.55;}
+    if(k<=0.||dot(vec3(w.x,uP.y,w.y)-cameraPosition,vec3(viewMatrix[0][2],viewMatrix[1][2],viewMatrix[2][2]))>2.5){vC=vec3(0.);gl_Position=vec4(2.,2.,2.,1.);return;} // nothing to draw here, or behind you
     vec4 n=texture2D(uN,w*.083+.3),n1=texture2D(uN,w*.0113);float tall=smoothstep(.62,.9,n.b)*.5;float h=mix(.15,.044+.026*tall,inR)*(.55+.9*off.w)*k;float c=cos(off.z),s=sin(off.z);
     float wr=smoothstep(-8.,-.8,w.y)*smoothstep(.42,.80,n.a);h*=1.-.8*wr*step(-13.,w.x)*step(w.x,uBayR+1.);
     vec3 q=position*vec3(mix(1.7,1.,inR),h,mix(1.7,1.,inR))*(k>0.?1.:0.);float sway=(sin(uT*1.9+w.x*.7+w.y*.5)+.5*sin(uT*3.7+w.x*2.1))*.16*h*tu.x*tu.x;
@@ -202,7 +206,9 @@ export function createWorld(scene, renderer) {
     for (let i = 0; i < pros; i++) { const x = W.lessonX + i * 5.7; if (i) G.add(put('academy', [x, 0, 0]), put('matnew', [x + .1, 0, 0], { cast: false })); if (st.pro > 1) G.add(put('monitor', [x + 2.25, 0, 1.75, .3])); const s = sign(i ? 'COACH 2' : pros > 1 ? 'COACH 1' : 'GOLF LESSONS', 3.4, .36, { bg: '#25272a', fg: '#efe6d2', size: .72 }); s.position.set(x + 2.7, 3.57, .355); s.rotation.y = Math.PI; G.add(s); const m = new THREE.Mesh(new THREE.PlaneGeometry(1.52, .86), W.screenM); m.position.set(x + 4.014, 1.55, 2.511); m.rotation.y = Math.PI - .35; G.add(m); W.rects.push([x, -.35, x + 5.4, 8.4]); }
     if (st.tracer) G.add(put('tscreen', all), put('tmast', [[BAY0, 3.33, .62], [bayR, 3.33 + (top ? 3.5 : 0), .62]]));
     // bay numbers on the front beam, or on the edge of the floor above
-    all.forEach(([x, y], i) => { const s = sign(String(i + 1), .32, .22, { bg: '#1c1f1e', fg: '#efe6d2', size: .82, res: .3 }), u = !y && i >= n - nu; s.position.set(x + .5, y + (u ? 3.37 : 3.21), u ? -.086 : .552); s.rotation.y = Math.PI; G.add(s); });
+    { const P = [], U = [], N = [], I = [], m = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshLambertMaterial({ map: canvasTex(512, 256, (x, w, h) => { x.fillStyle = '#1c1f1e'; x.fillRect(0, 0, w, h); x.fillStyle = '#efe6d2'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '700 34px Geist, Arial, sans-serif'; all.forEach((_, i) => x.fillText(i + 1, i % 8 * 64 + 32, (i >> 3) * 42 + 23)); }) }));
+      all.forEach(([x, y], i) => { const u = !y && i >= n - nu, X = x + .5, Y = y + (u ? 3.37 : 3.21), z = u ? -.086 : .552, a = i % 8 / 8, v = 1 - (i >> 3) * 42 / 256, k = i * 4; P.push(X + .16, Y - .11, z, X - .16, Y - .11, z, X - .16, Y + .11, z, X + .16, Y + .11, z); U.push(a, v - 42 / 256, a + .125, v - 42 / 256, a + .125, v, a, v); N.push(0, 0, -1, 0, 0, -1, 0, 0, -1, 0, 0, -1); I.push(k, k + 1, k + 2, k, k + 2, k + 3); });
+      const g = m.geometry; g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I); m.receiveShadow = true; G.add(m); }
     if (st.putt) putting(G, st.putt); else bU.uPut.value.z = 0;
     if (st.lights) G.add(put('flood', [[LEFT + 1, -8], [R - 1, -8], [LEFT + 1, -78], [R - 1, -78], ...(L > 180 ? [[LEFT + 1, -148], [R - 1, -148]] : [])].map(([x, z]) => [x, groundY(x, z), z, x < 0 ? 0 : Math.PI]), { far: 1 }));
     if (st.washer) { G.add(put('washer', [DISP.x + 2.75, 0, DISP.z + .1])); W.rects.push([DISP.x + 1.9, DISP.z - .5, DISP.x + 3.6, DISP.z + .7]); }
@@ -221,7 +227,7 @@ export function createWorld(scene, renderer) {
     const n = lv > 1 ? 14 : 9, C = ['#d8261c', '#f1efe6', '#f0b916', '#2a5bb8']; W.holes = []; for (let i = 0; i < n; i++) { const a = i * 2.399 + .5, r = Math.sqrt((i + .6) / n) * .84, x = PC[0] + Math.cos(a) * r * edge(a), z = PC[1] + Math.sin(a) * r * edge(a) * 1.12; W.holes.push([x, groundY(x, z) + .05, z]); }
     const cup = new THREE.InstancedMesh(new THREE.CircleGeometry(.058, 18), new THREE.MeshBasicMaterial({ color: 0x0b0f0b, polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -8 }), n); W.holes.forEach(([x, y, z], i) => { o3.position.set(x, y + .006, z); o3.rotation.set(-Math.PI / 2, 0, 0); o3.scale.setScalar(1); o3.updateMatrix(); cup.setMatrixAt(i, o3.matrix); }); cup.computeBoundingSphere(); G.add(cup, put('flagp', W.holes.map(([x, y, z]) => [x, y, z, 0, [.5, .42, .5]])));
     W.holes.forEach(([x, y, z], i) => G.add(flag(C[i % 4], x, y, z, .42)));
-    const r = rng(8); G.add(put('ball', Array.from({ length: n * 2 }, (_, i) => { const h = W.holes[i % n], a = r() * 6.3, d = .35 + r() * 1.3; const x = h[0] + Math.cos(a) * d, z = h[2] + Math.sin(a) * d; return [x, groundY(x, z) + .072, z, r() * 6, .0215]; }), { cast: false }));
+    const r = rng(8); G.add(put('dot', Array.from({ length: n * 2 }, (_, i) => { const h = W.holes[i % n], a = r() * 6.3, d = .35 + r() * 1.3; const x = h[0] + Math.cos(a) * d, z = h[2] + Math.sin(a) * d; return [x, groundY(x, z) + .072, z, r() * 6, .0215]; }), { cast: false }));
     const s = sign(lv > 1 ? 'PUTTING COURSE  18 HOLES' : 'PUTTING GREEN', 2.3, .42, { bg: '#1f3d2e', fg: '#f4efe0', size: .62 }), sx = -35.6, sz = -1.6, sy = groundY(sx, sz); s.position.set(sx, sy + 1.05, sz); s.rotation.y = 1.75; G.add(s); const b = s.clone(); b.rotation.y = 1.75; const back = mesh([[box(2.4, .5, .05), '#2b2f32', [0, 0, -.035]], [box(.07, 1.1, .07), '#2b2f32', [-.95, -.5, -.05]], [box(.07, 1.1, .07), '#2b2f32', [.95, -.5, -.05]]]); back.position.copy(s.position); back.rotation.y = 1.75; G.add(back);
     if (lv > 1) G.add(put('bench', [[-37.2, groundY(-37.2, 1.4), 1.4, Math.PI]]));
   }
@@ -257,6 +263,7 @@ export function createWorld(scene, renderer) {
     for (let r = 0; r < 6; r++) { x.clearRect(0, 0, c.width, h); x.drawImage(im, 0, (r + .0238) * im.height / 6, im.width, im.height / 6, 0, 0, w * 8, h); const d = x.getImageData(0, 0, w * 8, h).data; for (let k = 0; k < 8; k++) { let o = (r * 8 + k) * w * h * 4; for (let j = 0; j < h; j++) for (let i = 0, q = (j * w * 8 + k * w) * 4; i < w; i++, q += 4, o += 4) { const a = col ? d[q + 3] / 255 : 1; out[o] = d[q] * a; out[o + 1] = d[q + 1] * a; out[o + 2] = d[q + 2] * a; out[o + 3] = d[q + 3]; } } }
     const t = new THREE.DataArrayTexture(out, w, h, 48); t.format = THREE.RGBAFormat; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; if (col) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t;
   };
+  SETS.dot = dotBall(); // the big detailed ball is only for the shop pictures
   W.ready = (async () => {
     const [cl, ci, ps, pk, pd, tg, tgn, wt, ic, inr, lf, bt, shore] = await Promise.all([loadTex('clouds.webp', { wrapS: 1, aniso: 2 }), loadTex('cirrus.webp', { wrapS: 1 }), loadTex('pano_sun.webp', { srgb: 1, wrapS: 1, aniso: 2 }), loadTex('pano_sky.webp', { srgb: 1, wrapS: 1 }), loadTex('pano_dist.webp', { wrapS: 1, nomip: 1 }), loadTex('turf_col.webp', { srgb: 1, repeat: 1, aniso: 8 }), loadTex('turf_nrm.webp', { repeat: 1, aniso: 4 }), loadTex('water.webp', { repeat: 1, aniso: 4 }), loadCells('imp_col.webp', 256, 340, 1), loadCells('imp_nrm.webp', 128, 170, 0), loadTex('leaf_col.webp', { srgb: 1, aniso: 2 }), loadTex('balls.webp', { srgb: 1, repeat: 1, aniso: 4 }), fetch(base + 'shore.json').then(r => r.json()), loadTiles(), loadSet('props'), loadSet('venue'), loadSet('gear'), loadSet('trees')]);
     sU.uClouds.value = cl; sU.uCirrus.value = ci; sU.uPs.value = ps; sU.uPk.value = pk; sU.uPd.value = pd; gU.uTg.value = tg; gU.uTgn.value = tgn; wU.uW.value = wt; tU.uC.value = ic; tU.uNm.value = inr; T.leaf = lf; W.ballsTex = bt;
