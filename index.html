@@ -1,10 +1,10 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
-<title>Range Picker</title>
+<title>Ball Collector</title>
 <meta name="claude:search" content="A first-person 3D phone game about working a golf driving range beside a mountain lake. You walk or run the grass collecting golf balls, carry them back to the ball dispenser, earn money from golfers buying buckets, and buy better picking gear and range upgrades. Portrait, realistic scale, incremental upgrades, rare stray balls to find. Also known as a golf ball collector or driving range simulator.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#0a0f12">
-<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Range Picker">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Ball Collector">
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icons/icon-192.png"><link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="preload" href="assets/geist.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="assets/playball.woff2" as="font" type="font/woff2" crossorigin>
@@ -35,7 +35,7 @@
     <button id="run" aria-label="Run"><svg class="ring" viewBox="0 0 80 80"><circle cx="40" cy="40" r="36.5"/><circle id="stam" cx="40" cy="40" r="36.5" pathLength="100"/></svg><svg class="ic"><use href="#i-run"/></svg></button>
     <div id="flash"></div>
   </div>
-  <div id="cover"></div><div id="menu"><div id="fade"></div><div class="mbox"><h1>Range Picker</h1><p id="mtext">Pick up the balls, fill the dispenser, grow the range.</p>
+  <div id="cover"></div><div id="menu"><div id="fade"></div><div class="mbox"><h1>Ball Collector</h1><p id="mtext">Pick up the balls, fill the dispenser, grow the range.</p>
     <button id="bPlay" class="btn big" disabled><i id="lbar"></i><span>Loading</span></button>
     <nav id="mnav" hidden><button data-go="shop">Upgrades</button><button data-go="album">Ball album</button><button data-go="set">Settings</button></nav></div></div>
   <div id="panel" hidden><header><nav id="tabs"></nav><b id="pcash"></b><button id="bClose" class="hb sq" aria-label="Close"><svg><use href="#i-x"/></svg></button></header><div id="list"></div></div>
